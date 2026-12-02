@@ -3,6 +3,12 @@ name: Keepalive
 # GitHub pauses scheduled workflows after 60 days of no repo activity. This runs
 # monthly and makes a tiny commit so the notification / prayer jobs keep running
 # forever. The commit is attributed to you (your GitHub noreply), not a bot.
+#
+# Pushes to its own "keepalive" branch, not main: main is protected (required
+# status checks), and this workflow's GITHUB_TOKEN isn't an admin identity, so
+# a direct push to main always gets rejected (GH006) regardless of who
+# triggered the run. Any repo push counts as activity for the 60-day pause,
+# so an unprotected side branch is sufficient and never touches main.
 
 on:
   schedule:
@@ -20,14 +26,15 @@ jobs:
       ACTOR_ID: ${{ github.actor_id }}
     steps:
       - uses: actions/checkout@v7
-      - name: Touch a heartbeat file and commit
+      - name: Touch a heartbeat file and commit to the keepalive branch
         run: |
-          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
           git config user.name "$ACTOR"
           git config user.email "${ACTOR_ID}+${ACTOR}@users.noreply.github.com"
+          git checkout -B keepalive
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
           git add .keepalive
-          git commit -m "chore: keepalive" || echo "nothing to commit"
-          git push
+          git commit -m "chore: keepalive"
+          git push -f origin keepalive
 
       # Keepalive keeps the schedules from pausing — alert loudly if it breaks.
       - name: Alert me if this job failed
