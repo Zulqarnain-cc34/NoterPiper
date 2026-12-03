@@ -1,0 +1,46 @@
+name: Archive completed to-dos
+
+# Habitica deletes completed to-dos 30 days after completion (90 for subscribers —
+# see src/noterpiper/plugins/habitica/README.md). This runs daily, well inside that
+# window, and copies any newly completed to-dos into a private Gist so they survive
+# Habitica's own cleanup. Nothing already archived is ever overwritten or dropped,
+# even after Habitica deletes its copy.
+#
+# Secrets:
+#   HABITICA_API_TOKEN / HABITICA_USER_ID   same creds as the rest of NoterPiper
+#   GIST_TOKEN   a classic GitHub PAT scoped to just `gist`
+#   GIST_ID      the private gist's id — see HABITICA-TODO-ARCHIVE.md to create one
+
+on:
+  schedule:
+    - cron: "0 4 * * *"   # once a day
+  workflow_dispatch:
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    env:
+      HABITICA_API_TOKEN: ${{ secrets.HABITICA_API_TOKEN }}
+      HABITICA_USER_ID: ${{ secrets.HABITICA_USER_ID }}
+      GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
+      GIST_ID: ${{ secrets.GIST_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/archive_completed_todos.py
+
+      - name: Alert me if this job failed
+        if: failure()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WF: ${{ github.workflow }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl -s --max-time 20 \
+            -H "Title: NoterPiper failed: ${WF}" \
+            -H "Priority: urgent" \
+            -H "Tags: rotating_light" \
+            -d "The '${WF}' run failed. Tap for logs: ${RUN_URL}" \
+            "https://ntfy.sh/${NTFY_TOPIC}" || true

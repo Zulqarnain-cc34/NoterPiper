@@ -43,6 +43,19 @@ def test_fetch_tags_maps_id_to_name(monkeypatch):
     assert api.fetch_tags() == {"a1": "prayer", "b2": "Archived"}
 
 
+def test_fetch_completed_todos_hits_the_right_endpoint(monkeypatch):
+    monkeypatch.setattr(api, "_creds", lambda: ("uid", "token"))
+    seen = {}
+
+    def fake_get_json(url, **kw):
+        seen["url"] = url
+        return {"data": [{"_id": "t1", "text": "Dotfiles"}]}
+
+    monkeypatch.setattr(api.net, "get_json", fake_get_json)
+    assert api.fetch_completed_todos() == [{"_id": "t1", "text": "Dotfiles"}]
+    assert seen["url"].endswith("/tasks/user?type=completedTodos")
+
+
 def test_fetch_tags_skips_malformed_entries(monkeypatch):
     monkeypatch.setattr(api, "_creds", lambda: ("uid", "token"))
     monkeypatch.setattr(

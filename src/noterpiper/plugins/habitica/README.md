@@ -99,6 +99,14 @@ nothing — nothing breaks.
 > **[HABITICA-DECISIONS.md](HABITICA-DECISIONS.md)**. Field shapes (for maintainers):
 > **[HABITICA-SCHEMA.md](HABITICA-SCHEMA.md)**.
 
+### Completed to-dos get deleted
+
+Habitica itself deletes a completed to-do 30 days after you complete it (90 if
+you're subscribed) — nothing NoterPiper does affects this, it's Habitica's own
+cleanup. If you want to keep a permanent record, see
+**[HABITICA-TODO-ARCHIVE.md](HABITICA-TODO-ARCHIVE.md)** for a daily job that
+archives them to a private Gist before that cutoff hits.
+
 ## Security
 
 - **Read-only.** The Habitica client only ever issues `GET` requests (tasks + tags) — it

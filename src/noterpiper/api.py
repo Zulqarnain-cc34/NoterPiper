@@ -69,6 +69,13 @@ def fetch_tasks_by_type() -> dict[str, list]:
     return groups
 
 
+def fetch_completed_todos() -> list[dict[str, Any]]:
+    """GET /tasks/user?type=completedTodos — Habitica deletes these 30 (free) or
+    90 (subscriber) days after completion, so this is the only way to see ones
+    nearing that cutoff before they're gone for good."""
+    return _get("/tasks/user?type=completedTodos")
+
+
 def fetch_tags() -> dict[str, str]:
     """GET /tags → {tag_id: tag_name}. Tasks reference tags by UUID; this resolves
     them to the user's section labels (see HABITICA-SCHEMA.md)."""
