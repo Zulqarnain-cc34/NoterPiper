@@ -53,9 +53,10 @@
     "window": 5,
     "items": [
       {
-        "label": "Birthday ",
+        "label": "Birthday",
         "date": "01-08"
-      }
+      },
+      {}
     ]
   }
 }
