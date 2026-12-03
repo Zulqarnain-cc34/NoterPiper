@@ -16,6 +16,17 @@
 
 ---
 
+## Want your own?
+
+This is a **template**, not a shared app — everyone runs their own private copy, with
+their own settings and their own secrets. Nothing you set up ever touches the original.
+
+Click **[Use this template](https://github.com/Zulqarnain-cc34/NoterPiper/generate)**
+(top of this repo on GitHub) to get an independent copy under your own account, then
+follow **[SETUP](SETUP.md)** — about 10 minutes, and it runs itself from then on.
+
+---
+
 ## What it is, in one breath
 
 NoterPiper quietly watches a few things for you and pings your phone when something's
