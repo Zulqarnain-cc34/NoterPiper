@@ -23,22 +23,32 @@ has the exact steps for ntfy and for the webhook channel.)
 ## 2 · The trigger — run the engine every ~2 minutes
 
 GitHub won't start a frequent schedule reliably on its own, so a tiny free service
-presses the button for you.
+presses the button for you — **once**. This single trigger runs the whole engine,
+which is what actually drives *every* plugin you turn on in step 3 (prayer, Habitica,
+ramadan, …) on the same ~5-minute loop. You only ever do this step once, no matter how
+many plugins you turn on later.
 
 1. **Enable + test** — open the **Actions** tab → enable workflows if asked → run the
-   workflow once → confirm the run log finishes without errors.
+   **Prayer Reminders** workflow once (its name is historical — it's the engine's
+   heartbeat for everything, not just prayer) → confirm the run log finishes without
+   errors.
 2. **Make a GitHub token** — *Settings → Developer settings → Fine-grained tokens →
    Generate new token*. Repository access: **only this repo**. Permissions:
-   **Actions → Read and write**. Copy it (this is `<your token>` below).
+   **Actions → Read and write**. Copy it (this is `<your token>` below). This token is
+   only for cron-job.org — it's separate from the one you'll make in the optional phone
+   page section below, which needs broader permissions.
 3. **Sign up at [cron-job.org](https://cron-job.org)** — free, no card.
 4. **Create a cronjob:**
 
    | Field | Value |
    |---|---|
-   | URL | `https://api.github.com/repos/<you>/noterpiper/actions/workflows/prayers.yml/dispatches` |
+   | URL | `https://api.github.com/repos/<you>/<your-repo-name>/actions/workflows/prayers.yml/dispatches` |
    | Schedule | every **2 minutes** |
    | Request method | `POST` |
    | Request body | `{"ref":"main"}` |
+
+   `<your-repo-name>` is whatever you named it when you clicked **Use this template** —
+   it's **not** necessarily `noterpiper`. Check your repo's URL bar if you're unsure.
 
    **Headers** (four):
 
@@ -53,6 +63,13 @@ presses the button for you.
    its own. ✅
 
 The engine is now live. It just won't say anything until you turn on a plugin ↓
+
+> **Why don't Habitica or Ramadan need their own cron-job.org entry?** They don't have
+> a schedule of their own — open `.github/workflows/notify.yml` or `ramadan.yml` and
+> you'll see only `workflow_dispatch`, no `cron`. Those files are just the phone page's
+> manual "send now" test buttons. The *scheduled* version of every plugin — including
+> Habitica's nightly nudge and Ramadan's suhoor/iftar reminders — rides the one engine
+> run you just wired up above.
 
 ---
 
@@ -77,9 +94,10 @@ A small page lets you change your settings from your phone instead of GitHub's f
    secrets stay private; only `config.json` — your settings — becomes visible.)
 2. **Turn on Pages** — *Settings → Pages → Source: Deploy from a branch → `main` / `/docs`*.
    Your page appears at `https://<you>.github.io/noterpiper/`.
-3. **Token** — a fine-grained token on this repo with **Contents + Actions + Variables →
-   Read and write**. (The page saves your offsets to `config.json`, and your **location**
-   to the private repo Variables — so your city stays off the public file, but the app
-   still shows and edits it.)
+3. **Token** — make a **new, separate** fine-grained token on this repo (don't reuse the
+   cron-job.org token from §2 above — it only has Actions access and will fail here) with
+   **Contents + Actions + Variables → Read and write**. (The page saves your offsets to
+   `config.json`, and your **location** to the private repo Variables — so your city
+   stays off the public file, but the app still shows and edits it.)
 4. **Install** — open the Pages URL on your phone → **⚙ Connect to GitHub** → paste the
    token → Save. Then your browser's menu → **Add to Home Screen**.
