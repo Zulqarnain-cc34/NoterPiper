@@ -6,14 +6,17 @@ name: Archive completed to-dos
 # Habitica's own cleanup. Nothing already archived is ever overwritten or dropped,
 # even after Habitica deletes its copy.
 #
+# No `schedule:` trigger here on purpose — GitHub's native cron for this workflow
+# never fired reliably (confirmed: zero scheduled runs for days after merging). An
+# external cron-job.org entry dispatches this daily instead, the same pattern
+# prayers.yml uses for its 2-minute loop. See HABITICA-TODO-ARCHIVE.md.
+#
 # Secrets:
 #   HABITICA_API_TOKEN / HABITICA_USER_ID   same creds as the rest of NoterPiper
 #   GIST_TOKEN   a classic GitHub PAT scoped to just `gist`
 #   GIST_ID      the private gist's id — see HABITICA-TODO-ARCHIVE.md to create one
 
 on:
-  schedule:
-    - cron: "0 4 * * *"   # once a day
   workflow_dispatch:
 
 jobs:
