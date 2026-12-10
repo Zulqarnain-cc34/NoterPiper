@@ -66,6 +66,7 @@ reminder, or a new app to receive on, slots in **without the engine changing at 
 | 3 | **[PLUGINS](PLUGINS.md)** | The plugins & channels, and how to add your own |
 | 4 | **[ARCHITECTURE](ARCHITECTURE.md)** | The engine in depth |
 | 5 | **[DECISIONS](DECISIONS.md)** · **[SECURITY](SECURITY.md)** | The *why*, and what's safe |
+| — | **[MOBILE-SETUP](MOBILE-SETUP.md)** *(optional)* | Wrap the phone page as a real, sideloadable Android app |
 
 Each plugin also has its own short guide:
 **[prayer](src/noterpiper/plugins/prayer/README.md)** · **[habitica](src/noterpiper/plugins/habitica/README.md)** · **[ramadan](src/noterpiper/plugins/ramadan/README.md)** · **[dates](src/noterpiper/plugins/dates/README.md)**.
