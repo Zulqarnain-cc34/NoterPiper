@@ -33,7 +33,12 @@
       radial-gradient(circle at 88% 16%,#D6F3E5 0%,transparent 35%);
     font-family:'Trebuchet MS','Segoe UI',Verdana,sans-serif;
     -webkit-font-smoothing:antialiased;line-height:1.3}
-  .wrap{width:100%;max-width:480px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) clamp(14px,4vw,20px) 120px}
+  .wrap{width:100%;max-width:480px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) clamp(14px,4vw,20px) 210px}
+
+  /* Only the active tab's section renders — everything else is display:none, so
+     querySelector/innerHTML/offsets logic elsewhere never has to care. */
+  .panel{display:none}
+  .panel.active{display:block}
 
   .appbar{display:flex;align-items:center;gap:11px;padding:16px 16px 18px;margin-bottom:6px;
     background:var(--purple);border:4px solid var(--ink);border-radius:28px;box-shadow:8px 8px 0 var(--ink);color:#fff}
@@ -180,9 +185,22 @@
   .chint{margin-top:9px;color:var(--muted);font-weight:700;font-size:11.5px;line-height:1.5}
   .chint b{color:var(--ink)}
 
-  .savebar{position:fixed;left:0;right:0;bottom:0;padding:14px clamp(14px,4vw,20px) calc(18px + env(safe-area-inset-bottom));
+  .savebar{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom));padding:14px clamp(14px,4vw,20px) 4px;
     background:linear-gradient(0deg,var(--bg) 68%,transparent)}
   .savebar .inner{max-width:480px;margin:0 auto}
+
+  /* Bottom tab bar — switches which .panel is visible; sits below .savebar so the
+     Save button and the tabs never fight for the same space. */
+  .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;
+    background:var(--card);border-top:3.5px solid var(--ink);
+    padding:8px clamp(10px,3vw,16px) calc(8px + env(safe-area-inset-bottom))}
+  .tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+    background:none;border:none;font-family:inherit;color:var(--muted);font-size:11px;font-weight:800;
+    padding:6px 2px;border-radius:14px;cursor:pointer}
+  .tab svg{opacity:.55}
+  .tab.active{color:var(--ink);background:var(--goldSoft)}
+  .tab.active svg{opacity:1}
+  .tab.active svg path,.tab.active svg circle,.tab.active svg rect{fill:var(--ink)}
   .save{width:100%;background:var(--coral);color:#fff;border:3.5px solid var(--ink);border-radius:20px;
     padding:16px;font-size:16px;font-weight:900;letter-spacing:.2px;font-family:inherit;cursor:pointer;
     box-shadow:6px 6px 0 var(--ink);transition:transform .1s,box-shadow .1s}
@@ -238,94 +256,121 @@
       </div>
     </div>
 
-    <div class="label"><span class="sicon" style="background:var(--gold)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" fill="var(--ink)"/><g stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><line x1="4.2" y1="4.2" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.8" y2="19.8"/><line x1="4.2" y1="19.8" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.8" y2="4.2"/></g></svg>
-      </span>Prayer reminders</div>
-    <div class="cap">Minutes <b>before</b> each prayer's window ends — tap <b>⇄</b> to switch to <b>after</b> it starts.</div>
-    <div class="card">
-      <div class="row"><span class="rname">Madhab<span class="hint">juristic calculation method</span></span><span class="spacer"></span>
-        <select id="madhab"></select></div>
+    <div class="panel active" id="panel-prayers">
+      <div class="label"><span class="sicon" style="background:var(--gold)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" fill="var(--ink)"/><g stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><line x1="4.2" y1="4.2" x2="6.3" y2="6.3"/><line x1="17.7" y1="17.7" x2="19.8" y2="19.8"/><line x1="4.2" y1="19.8" x2="6.3" y2="17.7"/><line x1="17.7" y1="6.3" x2="19.8" y2="4.2"/></g></svg>
+        </span>Prayer reminders</div>
+      <div class="cap">Minutes <b>before</b> each prayer's window ends — tap <b>⇄</b> to switch to <b>after</b> it starts.</div>
+      <div class="card">
+        <div class="row"><span class="rname">Madhab<span class="hint">juristic calculation method</span></span><span class="spacer"></span>
+          <select id="madhab"></select></div>
+      </div>
+      <div class="card" id="prayers"></div>
     </div>
-    <div class="card" id="prayers"></div>
 
-    <div class="label"><span class="sicon" style="background:var(--green,#1FA86B)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2c2 3-2 4-2 7a4 4 0 008 0c0-2-1-3-1-3s1 4-2 4-1-3 1-5c2-2 0-5-4-3z" fill="#fff" stroke="var(--ink)" stroke-width="1.6"/></svg>
-      </span>Nightly nudge</div>
-    <div class="card">
-      <div class="row"><span class="rname">Time<span class="hint">end-of-day check</span></span><span class="spacer"></span>
-        <select id="nudgeTime"></select></div>
-      <div class="row"><span class="rname">Habitica nudge<span class="hint">optional</span></span>
-        <div class="toggle" id="nudgeEnabled"><div class="knob"></div></div></div>
-      <div id="nudgeOpts">
-        <div class="row"><span class="rname">At-risk streak<span class="hint">flag streaks this long if unticked</span></span><span class="spacer"></span>
-          <div class="stepper" id="streakStepper">
-            <button data-step="-1" aria-label="fewer days">−</button>
-            <div class="val"><span class="n" id="streakVal">7</span><small>days</small></div>
-            <button data-step="1" aria-label="more days">+</button>
-          </div></div>
-        <div class="row"><span class="rname">Include in nudge<span class="hint">tap to toggle each type · overdue to-dos always show</span></span>
-          <div class="chip-row">
-            <button class="chip" id="nudgeDailies" type="button">Dailies</button>
-            <button class="chip" id="nudgeHabits" type="button">Habits</button>
-            <button class="chip" id="nudgeTodos" type="button">To-dos</button>
-          </div></div>
-        <div class="row"><span class="rname">Tag whitelist<span class="hint">only these tags · empty = all</span></span><span class="spacer"></span>
-          <input class="text" id="nudgeWhitelist" placeholder="all tags" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
-        <div class="row"><span class="rname">Morning briefing<span class="hint">counts-only heads-up</span></span>
-          <div class="toggle" id="morningEnabled"><div class="knob"></div></div></div>
-        <div class="row" id="morningTimeRow"><span class="rname">Morning time</span><span class="spacer"></span>
-          <select id="morningTime"></select></div>
-        <div class="row"><span class="rname">Weekly digest<span class="hint">stats once a week</span></span>
-          <div class="toggle" id="weeklyEnabled"><div class="knob"></div></div></div>
-        <div class="row" id="weeklyDayRow"><span class="rname">Weekly day</span><span class="spacer"></span>
-          <select id="weeklyDay"></select></div>
-        <div class="row" id="weeklyTimeRow"><span class="rname">Weekly time</span><span class="spacer"></span>
-          <select id="weeklyTime"></select></div>
-        <div class="sendblock">
-          <div class="stitle">Send now</div>
-          <div class="shint">push a nudge to my phone immediately</div>
-          <div class="sendrow">
-            <button class="sendnow" id="sendEvening"><span class="e">🌙</span>Evening</button>
-            <button class="sendnow" id="sendMorning"><span class="e">🌅</span>Morning</button>
-            <button class="sendnow" id="sendWeekly"><span class="e">📊</span>Weekly</button>
+    <div class="panel" id="panel-nudge">
+      <div class="label"><span class="sicon" style="background:var(--green,#1FA86B)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 2c2 3-2 4-2 7a4 4 0 008 0c0-2-1-3-1-3s1 4-2 4-1-3 1-5c2-2 0-5-4-3z" fill="#fff" stroke="var(--ink)" stroke-width="1.6"/></svg>
+        </span>Nightly nudge</div>
+      <div class="card">
+        <div class="row"><span class="rname">Time<span class="hint">end-of-day check</span></span><span class="spacer"></span>
+          <select id="nudgeTime"></select></div>
+        <div class="row"><span class="rname">Habitica nudge<span class="hint">optional</span></span>
+          <div class="toggle" id="nudgeEnabled"><div class="knob"></div></div></div>
+        <div id="nudgeOpts">
+          <div class="row"><span class="rname">At-risk streak<span class="hint">flag streaks this long if unticked</span></span><span class="spacer"></span>
+            <div class="stepper" id="streakStepper">
+              <button data-step="-1" aria-label="fewer days">−</button>
+              <div class="val"><span class="n" id="streakVal">7</span><small>days</small></div>
+              <button data-step="1" aria-label="more days">+</button>
+            </div></div>
+          <div class="row"><span class="rname">Include in nudge<span class="hint">tap to toggle each type · overdue to-dos always show</span></span>
+            <div class="chip-row">
+              <button class="chip" id="nudgeDailies" type="button">Dailies</button>
+              <button class="chip" id="nudgeHabits" type="button">Habits</button>
+              <button class="chip" id="nudgeTodos" type="button">To-dos</button>
+            </div></div>
+          <div class="row"><span class="rname">Tag whitelist<span class="hint">only these tags · empty = all</span></span><span class="spacer"></span>
+            <input class="text" id="nudgeWhitelist" placeholder="all tags" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+          <div class="row"><span class="rname">Morning briefing<span class="hint">counts-only heads-up</span></span>
+            <div class="toggle" id="morningEnabled"><div class="knob"></div></div></div>
+          <div class="row" id="morningTimeRow"><span class="rname">Morning time</span><span class="spacer"></span>
+            <select id="morningTime"></select></div>
+          <div class="row"><span class="rname">Weekly digest<span class="hint">stats once a week</span></span>
+            <div class="toggle" id="weeklyEnabled"><div class="knob"></div></div></div>
+          <div class="row" id="weeklyDayRow"><span class="rname">Weekly day</span><span class="spacer"></span>
+            <select id="weeklyDay"></select></div>
+          <div class="row" id="weeklyTimeRow"><span class="rname">Weekly time</span><span class="spacer"></span>
+            <select id="weeklyTime"></select></div>
+          <div class="sendblock">
+            <div class="stitle">Send now</div>
+            <div class="shint">push a nudge to my phone immediately</div>
+            <div class="sendrow">
+              <button class="sendnow" id="sendEvening"><span class="e">🌙</span>Evening</button>
+              <button class="sendnow" id="sendMorning"><span class="e">🌅</span>Morning</button>
+              <button class="sendnow" id="sendWeekly"><span class="e">📊</span>Weekly</button>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="label"><span class="sicon" style="background:var(--purple)">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M16 3a9 9 0 100 18 9 9 0 01-9-9 9 9 0 019-9z" fill="#fff" stroke="var(--ink)" stroke-width="1.8"/></svg>
-      </span>Ramadan</div>
-    <div class="card">
-      <div class="row"><span class="rname">Suhoor &amp; iftar<span class="hint" id="ramHint">reminders — only during Ramadan</span></span>
-        <div class="toggle" id="ramEnabled"><div class="knob"></div></div></div>
-      <div id="ramOpts">
-        <div class="row"><span class="rname">Suhoor lead<span class="hint">minutes before Fajr</span></span><span class="spacer"></span>
-          <div class="stepper" id="suhoorStepper">
-            <button data-step="-5" aria-label="less">−</button>
-            <div class="val"><span class="n" id="suhoorVal">45</span><small>min</small></div>
-            <button data-step="5" aria-label="more">+</button>
-          </div></div>
-        <div class="row"><span class="rname">Iftar lead<span class="hint">minutes before Maghrib (0 = at Maghrib)</span></span><span class="spacer"></span>
-          <div class="stepper" id="iftarStepper">
-            <button data-step="-5" aria-label="less">−</button>
-            <div class="val"><span class="n" id="iftarVal">0</span><small>min</small></div>
-            <button data-step="5" aria-label="more">+</button>
-          </div></div>
-        <div class="row" id="ramTestRow"><span class="rname">Test now<span class="hint">preview today's Fajr &amp; Maghrib — any day</span></span><span class="spacer"></span>
-          <button class="sendnow" id="ramTest">Test</button></div>
+    <div class="panel" id="panel-ramadan">
+      <div class="label"><span class="sicon" style="background:var(--purple)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M16 3a9 9 0 100 18 9 9 0 01-9-9 9 9 0 019-9z" fill="#fff" stroke="var(--ink)" stroke-width="1.8"/></svg>
+        </span>Ramadan</div>
+      <div class="card">
+        <div class="row"><span class="rname">Suhoor &amp; iftar<span class="hint" id="ramHint">reminders — only during Ramadan</span></span>
+          <div class="toggle" id="ramEnabled"><div class="knob"></div></div></div>
+        <div id="ramOpts">
+          <div class="row"><span class="rname">Suhoor lead<span class="hint">minutes before Fajr</span></span><span class="spacer"></span>
+            <div class="stepper" id="suhoorStepper">
+              <button data-step="-5" aria-label="less">−</button>
+              <div class="val"><span class="n" id="suhoorVal">45</span><small>min</small></div>
+              <button data-step="5" aria-label="more">+</button>
+            </div></div>
+          <div class="row"><span class="rname">Iftar lead<span class="hint">minutes before Maghrib (0 = at Maghrib)</span></span><span class="spacer"></span>
+            <div class="stepper" id="iftarStepper">
+              <button data-step="-5" aria-label="less">−</button>
+              <div class="val"><span class="n" id="iftarVal">0</span><small>min</small></div>
+              <button data-step="5" aria-label="more">+</button>
+            </div></div>
+          <div class="row" id="ramTestRow"><span class="rname">Test now<span class="hint">preview today's Fajr &amp; Maghrib — any day</span></span><span class="spacer"></span>
+            <button class="sendnow" id="ramTest">Test</button></div>
+        </div>
       </div>
     </div>
 
-    <!-- Schema-driven plugin cards (dates, and any community plugin that ships a config_schema)
-         render here automatically from plugins.schema.json — no per-plugin app code. -->
-    <div id="extCards"></div>
+    <div class="panel" id="panel-dates">
+      <!-- Schema-driven plugin cards (dates, and any community plugin that ships a config_schema)
+           render here automatically from plugins.schema.json — no per-plugin app code. -->
+      <div id="extCards"></div>
+    </div>
 
     <p class="note">Changes save automatically and take effect within a few minutes — prayer reminders are checked live, and the nightly nudge and Ramadan reminders read your settings each run.</p>
   </div>
 
   <div class="toast" id="toast"></div>
   <div class="savebar"><div class="inner"><button class="save" id="save">Save changes</button></div></div>
+
+  <nav class="tabbar" id="tabbar" role="tablist" aria-label="Sections">
+    <button class="tab active" id="tab-prayers" data-panel="panel-prayers" role="tab" aria-selected="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="5" fill="var(--ink)"/><g stroke="var(--ink)" stroke-width="2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/></g></svg>
+      <span>Prayers</span>
+    </button>
+    <button class="tab" id="tab-nudge" data-panel="panel-nudge" role="tab" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2c2 3-2 4-2 7a4 4 0 008 0c0-2-1-3-1-3s1 4-2 4-1-3 1-5c2-2 0-5-4-3z" fill="var(--ink)"/></svg>
+      <span>Nudge</span>
+    </button>
+    <button class="tab" id="tab-ramadan" data-panel="panel-ramadan" role="tab" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M16 3a9 9 0 100 18 9 9 0 01-9-9 9 9 0 019-9z" fill="var(--ink)"/></svg>
+      <span>Ramadan</span>
+    </button>
+    <button class="tab" id="tab-dates" data-panel="panel-dates" role="tab" aria-selected="false">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="16" rx="3" fill="none" stroke="var(--ink)" stroke-width="2.2"/><line x1="3" y1="10" x2="21" y2="10" stroke="var(--ink)" stroke-width="2.2"/></svg>
+      <span>Dates</span>
+    </button>
+  </nav>
 
   <!-- Settings sheet: location + the GitHub connection — the set-once things, kept off the
        main reminders view. Opened by the ⚙ in the app bar (auto-opens on a fresh first run). -->
