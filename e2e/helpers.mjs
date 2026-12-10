@@ -87,7 +87,10 @@ const b64 = (obj) => Buffer.from(`${JSON.stringify(obj, null, 2)}\n`).toString('
 //   dispatches — every workflow dispatch: { workflow, body }
 // With conflict: true, the FIRST PUT answers 409 and later config GETs serve sha2
 // with an altered file — reproducing "another device saved while you were editing".
-export async function stubBackend(page, { config = fixtureConfig(), conflict = false } = {}) {
+export async function stubBackend(
+  page,
+  { config = fixtureConfig(), conflict = false, variables = {} } = {},
+) {
   const puts = [];
   const dispatches = [];
   let conflicted = false;
@@ -145,8 +148,12 @@ export async function stubBackend(page, { config = fixtureConfig(), conflict = f
       });
       return route.fulfill({ status: 204, body: '' });
     }
-    if (url.includes('/actions/variables'))
-      return route.fulfill({ json: method === 'GET' ? { value: '' } : {} });
+    if (url.includes('/actions/variables')) {
+      const name = url.split('/actions/variables/')[1];
+      return route.fulfill({
+        json: method === 'GET' ? { value: variables[name] ?? '' } : {},
+      });
+    }
     return route.fulfill({ status: 404, json: { message: `unstubbed ${method} ${url}` } });
   });
   // The save path needs a token; seeded before any page script runs.

@@ -96,6 +96,47 @@ test('the streak badge stays hidden with no HABITICA_STREAK_SUMMARY Variable set
   assert.equal(await page.evaluate(() => document.getElementById('heroStreak').hidden), true);
 });
 
+test('the consistency card stays hidden with no HABITICA_ATTENDANCE_SUMMARY Variable set', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  assert.equal(await page.evaluate(() => document.getElementById('consistencyCard').hidden), true);
+});
+
+test('the consistency card paints real numbers once HABITICA_ATTENDANCE_SUMMARY loads', async () => {
+  const summary = {
+    percentage: 71,
+    attended: 25,
+    total: 35,
+    days: [
+      { weekday: 'M', count: 5, of: 5 },
+      { weekday: 'T', count: 4, of: 5 },
+      { weekday: 'W', count: 5, of: 5 },
+      { weekday: 'T', count: 0, of: 5 },
+      { weekday: 'F', count: 5, of: 5 },
+      { weekday: 'S', count: 5, of: 5 },
+      { weekday: 'S', count: 1, of: 5 },
+    ],
+  };
+  await stubBackend(page, { variables: { HABITICA_ATTENDANCE_SUMMARY: JSON.stringify(summary) } });
+  await openPage(page, server.origin);
+  // loadAttendance() is fire-and-forget (see page.js), so "loaded" status alone
+  // doesn't guarantee it resolved yet — wait for the card itself to unhide.
+  await page.waitForFunction(() => document.getElementById('consistencyCard').hidden === false);
+  assert.equal(await text('consPct'), '71%');
+  assert.equal(await text('consAtt'), '25/35');
+  const dots = await page.evaluate(() =>
+    [...document.querySelectorAll('#consWeek .day-dot .dlabel')].map((e) => e.textContent),
+  );
+  assert.deepEqual(dots, ['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+
+  const fills = await page.evaluate(() =>
+    [...document.querySelectorAll('#consWeek .dmark')].map((e) => e.style.background),
+  );
+  assert.match(fills[0], /conic-gradient/); // Monday, 5/5 — fully attended
+  assert.match(fills[1], /conic-gradient/); // Tuesday, 4/5 — partial fill, not a number
+  assert.equal(fills[3], 'var(--card2)'); // Thursday, 0/5 — muted, no gradient at all
+});
+
 test('the tab bar shows exactly one panel at a time, Prayers by default', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);

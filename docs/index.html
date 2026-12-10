@@ -71,6 +71,25 @@
   .hero-streak .streak-sub{font-size:10px;font-weight:800;opacity:.75;margin-top:-4px}
   .hero-streak .streak-task{font-size:10.5px;font-weight:700;opacity:.8;margin-top:4px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+  /* Consistency card: stays hidden until the private HABITICA_ATTENDANCE_SUMMARY
+     Variable loads — same rule as the hero's streak badge, never a placeholder. Sits
+     right after the hero (not inside a tab panel) so it reads as glanceable stats,
+     not mixed in with settings. */
+  .consistency-card{margin-top:14px;padding:16px clamp(13px,3.5vw,17px) 18px}
+  .cons-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:18px}
+  .cons-pct{display:flex;flex-direction:column}
+  .cons-num{font-size:42px;font-weight:900;line-height:1;color:var(--ink)}
+  .cons-num span{font-size:22px;font-weight:900;opacity:.6;margin-left:1px}
+  .cons-sub{font-size:11px;font-weight:800;color:var(--muted);margin-top:5px;text-transform:uppercase;letter-spacing:.4px}
+  .cons-att{text-align:center;background:var(--goldSoft);border:2.5px solid var(--ink);border-radius:16px;
+    padding:8px 16px;box-shadow:3px 3px 0 var(--ink)}
+  .cons-att-num{font-size:19px;font-weight:900;color:var(--ink)}
+  .cons-att-sub{font-size:9.5px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;margin-top:-2px}
+  .week-grid{display:flex;justify-content:space-between;gap:6px}
+  .day-dot{flex:1;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:5px}
+  .day-dot .dlabel{font-size:10.5px;font-weight:800;color:var(--muted)}
+  .day-dot .dmark{width:30px;height:30px;border-radius:50%;border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+
   .label{font-size:17px;letter-spacing:0;text-transform:none;color:var(--ink);margin:24px 6px 10px;font-weight:900;display:flex;align-items:center;gap:9px}
   /* Static labels carry a real .sicon (icon badge) in their markup; a generic plugin
      label (schema-driven, no app code — see renderExtCards) falls back to a plain
@@ -263,6 +282,22 @@
         <div class="streak-sub">DAY STREAK</div>
         <div class="streak-task" id="heroStreakTask"></div>
       </div>
+    </div>
+
+    <!-- Hidden until the private HABITICA_ATTENDANCE_SUMMARY Variable loads — see
+         loadAttendance() in page.js, which fills #consPct/#consAtt/#consWeek. -->
+    <div class="card consistency-card" id="consistencyCard" hidden>
+      <div class="cons-top">
+        <div class="cons-pct">
+          <div class="cons-num" id="consPct"></div>
+          <div class="cons-sub">7-day consistency</div>
+        </div>
+        <div class="cons-att">
+          <div class="cons-att-num" id="consAtt"></div>
+          <div class="cons-att-sub">Attendance</div>
+        </div>
+      </div>
+      <div class="week-grid" id="consWeek"></div>
     </div>
 
     <div class="panels" id="panels">

@@ -21,12 +21,13 @@ def _tasks(habits=(), dailys=(), todos=()):
     return {"habits": list(habits), "dailys": list(dailys), "todos": list(todos), "rewards": []}
 
 
-def _ready(monkeypatch, tasks, tags=None):
+def _ready(monkeypatch, tasks, tags=None, prefs=None):
     if tags is None:
         tags = {"tP": "prayer", "tQ": "quran", "tA": "Archived"}
     monkeypatch.setattr("noterpiper.plugins.habitica.api.configured", lambda: True)
     monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_tasks_by_type", lambda: tasks)
     monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_tags", lambda: tags)
+    monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_user_prefs", lambda: prefs or {})
 
 
 def _daily(text, streak=1, tags=(), isDue=True, completed=False, priority=1):

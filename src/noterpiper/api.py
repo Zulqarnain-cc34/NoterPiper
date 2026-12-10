@@ -80,3 +80,11 @@ def fetch_tags() -> dict[str, str]:
     """GET /tags → {tag_id: tag_name}. Tasks reference tags by UUID; this resolves
     them to the user's section labels (see HABITICA-SCHEMA.md)."""
     return {t["id"]: (t.get("name") or "").strip() for t in _get("/tags") if t.get("id")}
+
+
+def fetch_user_prefs() -> dict[str, Any]:
+    """GET /user, preferences only — dayStart (hour) + timezoneOffset (minutes, the
+    old moment.js `.zone()` sign convention, i.e. negated-east), needed to bucket a
+    habit's history entries into the same "Habitica day" Habitica itself uses. See
+    the prayer-attendance day-boundary algorithm in plugins/habitica."""
+    return _get("/user").get("preferences", {})
