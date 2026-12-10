@@ -1128,16 +1128,64 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
 
 // Swipe left/right anywhere on the content to move to the next/previous tab —
 // the same destinations as tapping the tab bar, just reachable by gesture too.
-// Ignored when the touch starts on something that scrolls its own content
-// (a select's native picker, the settings sheet) or when the gesture is more
-// vertical than horizontal (that's just normal page scrolling).
+// The panel visually follows your finger in real time: once a drag is
+// confirmed horizontal, the incoming panel is pulled in from off-screen at a
+// 1:1 ratio with the touch, then either finishes the trip or snaps back on
+// release, depending on how far it got. Ignored while the settings sheet is
+// open, or for a gesture that's more vertical than horizontal (that's just
+// normal page scrolling, left untouched — see the activation check below).
 (() => {
   const tabs = [...document.querySelectorAll('.tab')];
-  let startX = 0,
-    startY = 0,
-    tracking = false;
+  const panelsEl = document.getElementById('panels');
+  const wrap = document.querySelector('.wrap');
   const SWIPE_MIN_PX = 60;
-  document.querySelector('.wrap').addEventListener(
+  const ACTIVATE_PX = 10; // ignore tiny jitter before committing to "this is a horizontal drag"
+
+  let tracking = false, // a touch is down and might become a swipe
+    dragging = false, // confirmed horizontal — a live finger-follow is in progress
+    startX = 0,
+    startY = 0,
+    dir = 0, // +1 dragging toward the next tab, -1 toward the previous
+    fromPanel = null,
+    toPanel = null,
+    toIndex = -1;
+
+  function beginDrag(dx) {
+    const current = tabs.findIndex((t) => t.classList.contains('active'));
+    dir = dx < 0 ? 1 : -1; // finger moving left reveals the next tab; right reveals the previous
+    toIndex = current + dir;
+    if (!tabs[toIndex]) return false; // at an end — nothing to drag to, stay put
+    fromPanel = document.getElementById(tabs[current].dataset.panel);
+    toPanel = document.getElementById(tabs[toIndex].dataset.panel);
+    panelsEl.style.height = `${fromPanel.getBoundingClientRect().height}px`;
+    panelsEl.classList.add('dragging');
+    fromPanel.classList.add('drag-from');
+    toPanel.classList.add('drag-to');
+    dragging = true;
+    return true;
+  }
+  function trackDrag(dx) {
+    fromPanel.style.transform = `translateX(${dx}px)`;
+    toPanel.style.transform = `translateX(calc(${dir * 100}% + ${dx}px))`;
+  }
+  function settleDrag(commit) {
+    const dur = 220;
+    fromPanel.style.transition = toPanel.style.transition = `transform ${dur}ms ease`;
+    fromPanel.style.transform = commit ? `translateX(${dir * 100}%)` : 'translateX(0)';
+    toPanel.style.transform = commit ? 'translateX(0)' : `translateX(${dir * 100}%)`;
+    setTimeout(() => {
+      for (const p of [fromPanel, toPanel]) {
+        p.classList.remove('drag-from', 'drag-to');
+        p.style.transform = p.style.transition = '';
+      }
+      panelsEl.classList.remove('dragging');
+      panelsEl.style.height = '';
+      if (commit) activateTab(tabs[toIndex]); // flip to the normal .active model, now that drag styling is gone
+      dragging = false;
+    }, dur);
+  }
+
+  wrap.addEventListener(
     'touchstart',
     (e) => {
       if (document.getElementById('settingsSheet').classList.contains('open')) return;
@@ -1148,17 +1196,46 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
     },
     { passive: true },
   );
-  document.querySelector('.wrap').addEventListener(
-    'touchend',
+  wrap.addEventListener(
+    'touchmove',
     (e) => {
       if (!tracking) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX,
+        dy = t.clientY - startY;
+      if (!dragging) {
+        if (Math.abs(dx) < ACTIVATE_PX || Math.abs(dx) < Math.abs(dy)) return; // not yet confirmed horizontal
+        if (!beginDrag(dx)) return; // at an end tab — nothing to do
+      }
+      e.preventDefault(); // we're now driving the motion ourselves, not the page's own scroll
+      trackDrag(dx);
+    },
+    { passive: false },
+  );
+  const release = (e, canceled) => {
+    tracking = false;
+    if (!dragging) return; // never crossed into a drag — fall back to the simple instant check below
+    const dx = e.changedTouches[0].clientX - startX;
+    settleDrag(!canceled && Math.abs(dx) >= SWIPE_MIN_PX);
+  };
+  wrap.addEventListener('touchcancel', (e) => release(e, true), { passive: true });
+  wrap.addEventListener(
+    'touchend',
+    (e) => {
+      if (dragging) {
+        release(e, false);
+        return;
+      }
+      if (!tracking) return;
       tracking = false;
+      // No touchmove ever confirmed a drag (e.g. a very quick flick, or a
+      // programmatic/synthetic touch) — fall back to a plain distance check.
       const t = e.changedTouches[0];
       const dx = t.clientX - startX,
         dy = t.clientY - startY;
-      if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy)) return; // too short, or a vertical scroll
+      if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy)) return;
       const current = tabs.findIndex((t) => t.classList.contains('active'));
-      const next = current + (dx < 0 ? 1 : -1); // swipe left → next tab, swipe right → previous
+      const next = current + (dx < 0 ? 1 : -1);
       if (tabs[next]) activateTab(tabs[next]);
     },
     { passive: true },
