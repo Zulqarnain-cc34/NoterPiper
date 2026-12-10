@@ -244,6 +244,23 @@ test('releasing a drag under the threshold snaps back to the original tab', asyn
   assert.equal(style, '', 'no leftover inline transform after snapping back');
 });
 
+test('the active tab survives a reload instead of resetting to Prayers', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
+
+  await goToTab('dates');
+  assert.equal(await activeTabId(), 'tab-dates');
+
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('tabbar') !== null);
+  assert.equal(
+    await activeTabId(),
+    'tab-dates',
+    'restored from localStorage, not reset to Prayers',
+  );
+});
+
 test('changing the madhab saves it under prayer.madhab', async () => {
   const { puts } = await stubBackend(page); // fixture defaults to 'standard'
   await openPage(page, server.origin);
