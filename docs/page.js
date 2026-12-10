@@ -1109,9 +1109,9 @@ document.getElementById('sendMorning').onclick = () => doNudge('morning', 'sendM
 document.getElementById('sendWeekly').onclick = () => doNudge('weekly', 'sendWeekly');
 
 // ─── Bottom tab bar: exactly one .panel visible at a time ───────────────
-document.getElementById('tabbar').addEventListener('click', (e) => {
-  const tab = e.target.closest('.tab');
-  if (!tab) return;
+// Shared by the tab-bar clicks and the horizontal-swipe gesture below, so
+// both ways of switching sections stay in sync through one code path.
+function activateTab(tab) {
   for (const t of document.querySelectorAll('.tab')) {
     const on = t === tab;
     t.classList.toggle('active', on);
@@ -1120,7 +1120,50 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
   for (const p of document.querySelectorAll('.panel')) {
     p.classList.toggle('active', p.id === tab.dataset.panel);
   }
+}
+document.getElementById('tabbar').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (tab) activateTab(tab);
 });
+
+// Swipe left/right anywhere on the content to move to the next/previous tab —
+// the same destinations as tapping the tab bar, just reachable by gesture too.
+// Ignored when the touch starts on something that scrolls its own content
+// (a select's native picker, the settings sheet) or when the gesture is more
+// vertical than horizontal (that's just normal page scrolling).
+(() => {
+  const tabs = [...document.querySelectorAll('.tab')];
+  let startX = 0,
+    startY = 0,
+    tracking = false;
+  const SWIPE_MIN_PX = 60;
+  document.querySelector('.wrap').addEventListener(
+    'touchstart',
+    (e) => {
+      if (document.getElementById('settingsSheet').classList.contains('open')) return;
+      const t = e.touches[0];
+      startX = t.clientX;
+      startY = t.clientY;
+      tracking = true;
+    },
+    { passive: true },
+  );
+  document.querySelector('.wrap').addEventListener(
+    'touchend',
+    (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const t = e.changedTouches[0];
+      const dx = t.clientX - startX,
+        dy = t.clientY - startY;
+      if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy)) return; // too short, or a vertical scroll
+      const current = tabs.findIndex((t) => t.classList.contains('active'));
+      const next = current + (dx < 0 ? 1 : -1); // swipe left → next tab, swipe right → previous
+      if (tabs[next]) activateTab(tabs[next]);
+    },
+    { passive: true },
+  );
+})();
 
 renderMethods();
 renderPrayers();
