@@ -9,16 +9,26 @@ name: Prayer Reminders
 # Secrets:   NTFY_TOPIC (secret)  your ntfy topic — subscribe to it in the ntfy app
 # Location, reminder offsets, and the nudge live in config.json. (PRAYER_CITY /
 # PRAYER_COUNTRY / PRAYER_METHOD / PRAYER_TIMEZONE repo Variables override it if set.)
+#
+# `actions: write` lets the Habitica plugin publish today's best streak to the
+# HABITICA_STREAK_SUMMARY repo Variable as a side effect of its normal fetch — the
+# phone page's hero badge reads it with the user's own token, same as its private
+# location, so the real Habitica credential never reaches the browser.
 
 on:
   schedule:
     - cron: "*/5 * * * *"   # every 5 minutes — sends reminders live when due
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   schedule-prayers:
     runs-on: ubuntu-latest
     env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       # Optional location override — used if these repo Variables are set.
       PRAYER_CITY: ${{ vars.PRAYER_CITY }}
