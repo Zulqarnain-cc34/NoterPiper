@@ -6,7 +6,8 @@ config slice, return the prayers due right now as Notifications. Aladhan is mock
 from datetime import datetime, timedelta, timezone
 
 from noterpiper.engine import Source
-from noterpiper.plugins.prayer import PrayerSource, fetch_timings
+from noterpiper.plugins import prayer as prayer_module
+from noterpiper.plugins.prayer import PrayerSource, _resolve_profile, fetch_timings
 
 TZ = timezone(timedelta(hours=5))
 TIMINGS = {
@@ -208,6 +209,28 @@ def test_an_invalid_isha_end_override_falls_back_to_the_madhabs_own_choice(monke
     notes = PrayerSource().check(now, config)
     assert [n.title for n in notes] == ["Isha"]
     assert "ends 5:00 AM" in notes[0].body  # Hanafi's own Fajr-based end, not a crash
+
+
+def test_resolve_profile_is_generic_over_whatever_axes_exist(monkeypatch):
+    """The override mechanism isn't hand-written per axis (asr_school, isha_end) —
+    it's one loop over AXIS_VALUES. Proven by adding a hypothetical THIRD axis that
+    the real madhabs/code have never heard of and confirming it still overrides
+    correctly, with zero changes to _resolve_profile itself."""
+    monkeypatch.setitem(
+        prayer_module.MADHABS,
+        "hanafi",
+        {**prayer_module.MADHABS["hanafi"], "midnight_mode": "standard"},
+    )
+    monkeypatch.setitem(prayer_module.AXIS_VALUES, "midnight_mode", ("standard", "jafari"))
+    profile = _resolve_profile({"madhab": "hanafi", "midnight_mode": "JAFARI"})  # case-insensitive
+    assert profile["midnight_mode"] == "jafari"  # the override won
+    assert profile["asr_school"] == "1"  # untouched axes still come from the madhab
+
+
+def test_resolve_profile_ignores_an_invalid_value_for_any_axis(monkeypatch):
+    monkeypatch.setitem(prayer_module.AXIS_VALUES, "midnight_mode", ("standard", "jafari"))
+    profile = _resolve_profile({"madhab": "hanafi", "midnight_mode": "not-a-real-value"})
+    assert "midnight_mode" not in profile  # ignored, not crashed, not silently accepted
 
 
 def test_prayer_can_be_disabled_like_every_other_plugin(monkeypatch):
