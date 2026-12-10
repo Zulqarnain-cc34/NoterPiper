@@ -12,11 +12,13 @@ import pytest
 
 from noterpiper.engine import Source
 from noterpiper.plugins.habitica import (
+    ATTENDANCE_VAR,
     AUTH_FAIL_TITLE,
     NUDGE_TITLE,
     STREAK_VAR,
     WEEKLY_TITLE,
     HabiticaSource,
+    attendance_summary,
     best_current_streak,
 )
 from noterpiper.plugins.habitica import weekly as state_module
@@ -33,10 +35,11 @@ def _tasks(habits=(), dailys=(), todos=()):
     return {"habits": list(habits), "dailys": list(dailys), "todos": list(todos), "rewards": []}
 
 
-def _ready(monkeypatch, tasks, tags=TAGS):
+def _ready(monkeypatch, tasks, tags=TAGS, prefs=None):
     monkeypatch.setattr("noterpiper.plugins.habitica.api.configured", lambda: True)
     monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_tasks_by_type", lambda: tasks)
     monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_tags", lambda: tags)
+    monkeypatch.setattr("noterpiper.plugins.habitica.api.fetch_user_prefs", lambda: prefs or {})
 
 
 def _daily(text, streak=1, tags=(), isDue=True, completed=False, priority=1):
@@ -50,7 +53,7 @@ def _daily(text, streak=1, tags=(), isDue=True, completed=False, priority=1):
     }
 
 
-def _habit(text, tags=(), frequency="daily", up=True, counterUp=0):
+def _habit(text, tags=(), frequency="daily", up=True, counterUp=0, history=()):
     return {
         "text": text,
         "frequency": frequency,
@@ -58,6 +61,7 @@ def _habit(text, tags=(), frequency="daily", up=True, counterUp=0):
         "counterUp": counterUp,
         "counterDown": 0,
         "tags": list(tags),
+        "history": list(history),
     }
 
 
@@ -961,3 +965,108 @@ def test_nothing_to_publish_when_every_streak_is_zero(monkeypatch):
     )
     HabiticaSource().check(AT_NUDGE, CONFIG)
     assert not published
+
+
+# ─── attendance_summary + publishing it for the phone page's consistency card ───
+
+
+def _ms(y, m, d, hour=12):
+    return datetime(y, m, d, hour, tzinfo=timezone.utc).timestamp() * 1000
+
+
+NOW = datetime(2026, 11, 16, 21, 34, tzinfo=timezone.utc)  # "today" for attendance tests
+
+
+def test_a_logged_day_counts_as_attended_whether_scored_up_or_down():
+    tasks = _tasks(
+        habits=[_habit("Fajr", history=[{"date": _ms(2026, 11, 16)}, {"date": _ms(2026, 11, 15)}])]
+    )
+    summary = attendance_summary(tasks, NOW)
+    assert summary["attended"] == 2
+    assert summary["total"] == 7  # one prayer tracked × 7 days
+    assert summary["percentage"] == round(2 / 7 * 100)
+
+
+def test_a_day_with_no_history_entry_at_all_is_not_attended():
+    tasks = _tasks(habits=[_habit("Fajr", history=[])])
+    summary = attendance_summary(tasks, NOW)
+    assert summary["attended"] == 0
+    assert summary["total"] == 7
+
+
+def test_common_transliteration_variants_match_with_zero_config():
+    # confirmed against a live account where Dhuhr was actually named "Zohar"
+    tasks = _tasks(habits=[_habit("Fajr"), _habit("Zohar"), _habit("Not a prayer")])
+    summary = attendance_summary(tasks, NOW)
+    assert summary["total"] == 14  # fajr + dhuhr(Zohar) found, not the unrelated habit
+
+
+def test_a_config_override_name_is_matched_in_addition_to_the_builtins():
+    tasks = _tasks(habits=[_habit("My Custom Isha Task")])
+    assert attendance_summary(tasks, NOW) is None  # not found without the override
+    summary = attendance_summary(tasks, NOW, prayer_name_overrides={"isha": "My Custom Isha Task"})
+    assert summary["total"] == 7
+
+
+def test_matching_is_case_insensitive_and_trims_whitespace():
+    tasks = _tasks(habits=[_habit("  fajr  ")])
+    assert attendance_summary(tasks, NOW)["total"] == 7
+
+
+def test_returns_none_when_no_prayer_habits_are_found_at_all():
+    assert attendance_summary(_tasks(), NOW) is None
+    assert attendance_summary(_tasks(habits=[_habit("Unrelated habit")]), NOW) is None
+
+
+def test_per_day_count_reflects_how_many_of_the_found_prayers_logged_that_day():
+    tasks = _tasks(
+        habits=[
+            _habit("Fajr", history=[{"date": _ms(2026, 11, 16)}]),
+            _habit("Asr", history=[]),
+        ]
+    )
+    summary = attendance_summary(tasks, NOW)
+    today = summary["days"][-1]
+    assert today["count"] == 1
+    assert today["of"] == 2
+
+
+def test_a_late_night_entry_rolls_back_to_the_previous_day_before_day_start():
+    # day_start=4, tz_offset_min=0: a 02:00 UTC tap belongs to the PREVIOUS Habitica day
+    tasks = _tasks(habits=[_habit("Fajr", history=[{"date": _ms(2026, 11, 16, hour=2)}])])
+    summary = attendance_summary(tasks, NOW, day_start=4, tz_offset_min=0)
+    assert summary["days"][-1]["count"] == 0  # not today
+    assert summary["days"][-2]["count"] == 1  # yesterday
+
+
+def test_check_publishes_attendance_summary_as_a_side_effect(monkeypatch):
+    _ready(monkeypatch, _tasks(habits=[_habit("Fajr", history=[{"date": _ms(2026, 11, 16)}])]))
+    published = {}
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda name, value: published.setdefault(name, value),
+    )
+    HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert ATTENDANCE_VAR in published
+    assert '"attended": 1' in published[ATTENDANCE_VAR]
+
+
+def test_a_broken_attendance_publish_never_costs_the_real_nudge(monkeypatch):
+    _ready(monkeypatch, _tasks(habits=[_habit("Fajr", history=[{"date": _ms(2026, 11, 16)}])]))
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    notes = HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert notes and notes[0].title == NUDGE_TITLE  # the nudge still went out
+
+
+def test_nothing_published_when_no_prayer_habits_are_tracked(monkeypatch):
+    _ready(monkeypatch, _tasks(dailys=[_daily("Keep me", streak=12)]))
+    published = {}
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda name, value: published.setdefault(name, value),
+    )
+    HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert ATTENDANCE_VAR not in published

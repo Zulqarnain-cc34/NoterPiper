@@ -289,6 +289,32 @@ async function loadStreak() {
     /* no streak yet, or not connected — the badge just stays hidden */
   }
 }
+// The consistency card — only ever shown with real numbers from the private
+// HABITICA_ATTENDANCE_SUMMARY Variable (written server-side by the Habitica plugin);
+// never guessed, never shown at all if no prayer habits are tracked yet.
+async function loadAttendance() {
+  try {
+    const raw = await ghGetVar('HABITICA_ATTENDANCE_SUMMARY');
+    if (!raw) return;
+    const { percentage, attended, total, days } = JSON.parse(raw);
+    if (!days?.length) return;
+    document.getElementById('consPct').innerHTML = `${percentage}<span>%</span>`;
+    document.getElementById('consAtt').textContent = `${attended}/${total}`;
+    document.getElementById('consWeek').innerHTML = days
+      .map(({ weekday, count, of }) => {
+        const frac = of ? count / of : 0;
+        const fill =
+          frac <= 0
+            ? 'var(--card2)'
+            : `conic-gradient(var(--good) calc(${frac} * 360deg), var(--card2) 0)`;
+        return `<div class="day-dot"><span class="dmark" style="background:${fill}"></span><span class="dlabel">${weekday}</span></div>`;
+      })
+      .join('');
+    document.getElementById('consistencyCard').hidden = false;
+  } catch {
+    /* no attendance data yet, or not connected — the card just stays hidden */
+  }
+}
 // Inline city suggestions (our own dropdown — appears right under the field, not
 // the native one that pops at the bottom of the screen on mobile).
 function renderSuggest(q) {
@@ -880,6 +906,7 @@ async function loadConfig() {
     }
     await loadLocationFromVars(); // authoritative refresh from private Variables
     loadStreak(); // best-effort, non-blocking — hero badge stays hidden until it resolves
+    loadAttendance(); // same deal — consistency card stays hidden until it resolves
     writeLocCache(); // remember it for next time
     renderPrayers();
     applyState();
