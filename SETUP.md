@@ -101,3 +101,7 @@ A small page lets you change your settings from your phone instead of GitHub's f
    stays off the public file, but the app still shows and edits it.)
 4. **Install** — open the Pages URL on your phone → **⚙ Connect to GitHub** → paste the
    token → Save. Then your browser's menu → **Add to Home Screen**.
+
+Want a real Android app (its own icon, no browser address bar) instead of just
+a home-screen shortcut? See **[MOBILE-SETUP](MOBILE-SETUP.md)** — same page,
+wrapped, ~20 minutes, sideload only.
