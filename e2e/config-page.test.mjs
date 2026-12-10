@@ -123,6 +123,36 @@ test('the tab bar shows exactly one panel at a time, Prayers by default', async 
   }
 });
 
+// Dispatches a synthetic touch swipe on .wrap — avoids needing Playwright's
+// hasTouch context flag, since the handler only ever reads touches[0]/
+// changedTouches[0].clientX/clientY, which a plain Event can carry too.
+const swipe = (dx) =>
+  page.evaluate((dx) => {
+    const wrap = document.querySelector('.wrap');
+    const start = new Event('touchstart');
+    start.touches = [{ clientX: 200, clientY: 300 }];
+    wrap.dispatchEvent(start);
+    const end = new Event('touchend');
+    end.changedTouches = [{ clientX: 200 + dx, clientY: 300 }];
+    wrap.dispatchEvent(end);
+  }, dx);
+
+test('swiping left/right on the content moves to the next/previous tab', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
+
+  assert.equal(await activeTabId(), 'tab-prayers');
+  await swipe(-100); // swipe left → next tab
+  assert.equal(await activeTabId(), 'tab-nudge');
+  await swipe(-100);
+  assert.equal(await activeTabId(), 'tab-ramadan');
+  await swipe(100); // swipe right → previous tab
+  assert.equal(await activeTabId(), 'tab-nudge');
+  await swipe(-30); // under the 60px threshold — must not move
+  assert.equal(await activeTabId(), 'tab-nudge');
+});
+
 test('changing the madhab saves it under prayer.madhab', async () => {
   const { puts } = await stubBackend(page); // fixture defaults to 'standard'
   await openPage(page, server.origin);
