@@ -1156,7 +1156,10 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
     dir = 0, // +1 dragging toward the next tab, -1 toward the previous
     fromPanel = null,
     toPanel = null,
-    toIndex = -1;
+    toIndex = -1,
+    pendingDx = null,
+    rafPending = false,
+    settling = false; // a commit/cancel animation is already running — ignore any frame still queued from before it started
 
   function beginDrag(dx) {
     const current = tabs.findIndex((t) => t.classList.contains('active'));
@@ -1165,10 +1168,16 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
     if (!tabs[toIndex]) return false; // at an end — nothing to drag to, stay put
     fromPanel = document.getElementById(tabs[current].dataset.panel);
     toPanel = document.getElementById(tabs[toIndex].dataset.panel);
-    panelsEl.style.height = `${fromPanel.getBoundingClientRect().height}px`;
     panelsEl.classList.add('dragging');
     fromPanel.classList.add('drag-from');
     toPanel.classList.add('drag-to');
+    // The two panels can have very different natural heights — size the
+    // container to whichever is taller so dragging toward a taller tab
+    // doesn't clip it mid-drag, then settleDrag() animates down/up to the
+    // final height instead of snapping the instant the drag ends.
+    const fromH = fromPanel.getBoundingClientRect().height;
+    const toH = toPanel.getBoundingClientRect().height;
+    panelsEl.style.height = `${Math.max(fromH, toH)}px`;
     dragging = true;
     return true;
   }
@@ -1176,20 +1185,37 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
     fromPanel.style.transform = `translateX(${dx}px)`;
     toPanel.style.transform = `translateX(calc(${dir * 100}% + ${dx}px))`;
   }
+  // Batches touchmove-driven style writes to the frame instead of applying
+  // them synchronously on every event — several can fire between paints on
+  // a real device, and writing on each one invites layout thrashing.
+  function scheduleTrack(dx) {
+    pendingDx = dx;
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      if (!settling) trackDrag(pendingDx); // a touchend may have started the settle animation since this was queued
+    });
+  }
   function settleDrag(commit) {
+    settling = true;
     const dur = 220;
+    const finalHeight = (commit ? toPanel : fromPanel).getBoundingClientRect().height;
     fromPanel.style.transition = toPanel.style.transition = `transform ${dur}ms ease`;
+    panelsEl.style.transition = `height ${dur}ms ease`;
     fromPanel.style.transform = commit ? `translateX(${dir * 100}%)` : 'translateX(0)';
     toPanel.style.transform = commit ? 'translateX(0)' : `translateX(${dir * 100}%)`;
+    panelsEl.style.height = `${finalHeight}px`;
     setTimeout(() => {
       for (const p of [fromPanel, toPanel]) {
         p.classList.remove('drag-from', 'drag-to');
         p.style.transform = p.style.transition = '';
       }
       panelsEl.classList.remove('dragging');
-      panelsEl.style.height = '';
+      panelsEl.style.height = panelsEl.style.transition = '';
       if (commit) activateTab(tabs[toIndex]); // flip to the normal .active model, now that drag styling is gone
       dragging = false;
+      settling = false;
     }, dur);
   }
 
@@ -1216,7 +1242,7 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
         if (!beginDrag(dx)) return; // at an end tab — nothing to do
       }
       e.preventDefault(); // we're now driving the motion ourselves, not the page's own scroll
-      trackDrag(dx);
+      scheduleTrack(dx);
     },
     { passive: false },
   );

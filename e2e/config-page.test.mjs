@@ -193,6 +193,7 @@ test('dragging past the threshold slides the next panel fully into place', async
     move.touches = [{ clientX: 150, clientY: 300 }]; // dx=-50: horizontal, confirms a drag
     wrap.dispatchEvent(move);
   });
+  await page.evaluate(() => new Promise(requestAnimationFrame)); // the transform write is batched to the next frame
 
   const [dragging, fromClass, toClass] = await dragClasses();
   assert.equal(dragging, true, 'the live drag started');
@@ -223,6 +224,55 @@ test('dragging past the threshold slides the next panel fully into place', async
   const [, fromAfter, toAfter] = await dragClasses();
   assert.doesNotMatch(fromAfter, /drag-(from|to)/, 'drag classes cleaned up');
   assert.doesNotMatch(toAfter, /drag-(from|to)/, 'drag classes cleaned up');
+});
+
+test('mid-drag, the container is sized to whichever panel is taller, so neither one clips', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+
+  // Ground truth: each panel's own natural height under the exact layout the
+  // drag code measures it in (position:absolute;width:100%) — static flow
+  // gives a slightly different number here due to margin collapsing with
+  // the next sibling, which would make this comparison an apples-to-oranges one.
+  const heightOf = (id) =>
+    page.evaluate((id) => {
+      const el = document.getElementById(id);
+      const prev = {
+        display: el.style.display,
+        position: el.style.position,
+        width: el.style.width,
+      };
+      el.style.display = 'block';
+      el.style.position = 'absolute';
+      el.style.width = '100%';
+      const h = el.getBoundingClientRect().height;
+      el.style.display = prev.display;
+      el.style.position = prev.position;
+      el.style.width = prev.width;
+      return h;
+    }, id);
+  const prayersH = await heightOf('panel-prayers');
+  const nudgeH = await heightOf('panel-nudge');
+  assert.notEqual(prayersH, nudgeH, 'the fixture should give these two panels different heights');
+
+  await page.evaluate(() => {
+    const wrap = document.querySelector('.wrap');
+    const start = new Event('touchstart');
+    start.touches = [{ clientX: 200, clientY: 300 }];
+    wrap.dispatchEvent(start);
+    const move = new Event('touchmove', { cancelable: true });
+    move.touches = [{ clientX: 150, clientY: 300 }]; // dx=-50: horizontal, confirms a drag toward Nudge
+    wrap.dispatchEvent(move);
+  });
+
+  const containerH = await page.evaluate(
+    () => document.getElementById('panels').getBoundingClientRect().height,
+  );
+  assert.equal(
+    containerH,
+    Math.max(prayersH, nudgeH),
+    'the frozen height covers the taller of the two panels involved in the drag',
+  );
 });
 
 test('releasing a drag under the threshold snaps back to the original tab', async () => {
