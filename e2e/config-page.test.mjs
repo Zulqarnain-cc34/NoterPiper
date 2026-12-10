@@ -214,6 +214,19 @@ test('dragging past the threshold slides the next panel fully into place', async
     end.changedTouches = [{ clientX: 100, clientY: 300 }];
     wrap.dispatchEvent(end);
   });
+
+  // Caught a real bug here: on commit the outgoing panel must keep exiting the
+  // same way it was already moving (swiped left the whole time, so it should
+  // finish at -100%) — not reverse and snap to the opposite corner (+100%).
+  const exitTransform = await page.evaluate(
+    () => document.getElementById('panel-prayers').style.transform,
+  );
+  assert.equal(
+    exitTransform,
+    'translateX(-100%)',
+    'the outgoing panel keeps exiting left, not reversing to the right',
+  );
+
   await page.waitForFunction(
     () => !document.getElementById('panels').classList.contains('dragging'),
     null,

@@ -1203,7 +1203,10 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
     const finalHeight = (commit ? toPanel : fromPanel).getBoundingClientRect().height;
     fromPanel.style.transition = toPanel.style.transition = `transform ${dur}ms ease`;
     panelsEl.style.transition = `height ${dur}ms ease`;
-    fromPanel.style.transform = commit ? `translateX(${dir * 100}%)` : 'translateX(0)';
+    // On commit, the outgoing panel must keep exiting the same way it was already
+    // moving during the drag (dir=+1 means it was tracking left, toward -100%) —
+    // sending it to +dir*100% instead reverses it and snaps it to the far corner.
+    fromPanel.style.transform = commit ? `translateX(${-dir * 100}%)` : 'translateX(0)';
     toPanel.style.transform = commit ? 'translateX(0)' : `translateX(${dir * 100}%)`;
     panelsEl.style.height = `${finalHeight}px`;
     setTimeout(() => {
