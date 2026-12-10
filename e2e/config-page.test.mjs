@@ -153,6 +153,97 @@ test('swiping left/right on the content moves to the next/previous tab', async (
   assert.equal(await activeTabId(), 'tab-nudge');
 });
 
+// A real drag: touchstart, one or more touchmove events with real motion, then
+// touchend — unlike swipe() above, this exercises the live finger-follow path,
+// not the instant-switch fallback (which only ever sees a start and an end).
+const dragTouch = (steps) =>
+  page.evaluate((steps) => {
+    const wrap = document.querySelector('.wrap');
+    const fire = (type, x, y, extra) => {
+      const ev = new Event(type, { cancelable: true });
+      ev[extra] = [{ clientX: x, clientY: y }];
+      wrap.dispatchEvent(ev);
+    };
+    fire('touchstart', 200, 300, 'touches');
+    for (const [x, y] of steps.slice(0, -1)) fire('touchmove', x, y, 'touches');
+    const [lastX, lastY] = steps[steps.length - 1];
+    fire('touchmove', lastX, lastY, 'touches');
+    fire('touchend', lastX, lastY, 'changedTouches');
+  }, steps);
+
+test('dragging past the threshold slides the next panel fully into place', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
+  const dragClasses = () =>
+    page.evaluate(() => [
+      document.getElementById('panels').classList.contains('dragging'),
+      document.getElementById('panel-prayers').className,
+      document.getElementById('panel-nudge').className,
+    ]);
+
+  await page.evaluate(() => {
+    // Pause mid-gesture by only firing touchstart + one touchmove, inspect, then continue —
+    // dragTouch() fires the whole sequence in one go, so do the first leg here directly.
+    const wrap = document.querySelector('.wrap');
+    const start = new Event('touchstart');
+    start.touches = [{ clientX: 200, clientY: 300 }];
+    wrap.dispatchEvent(start);
+    const move = new Event('touchmove', { cancelable: true });
+    move.touches = [{ clientX: 150, clientY: 300 }]; // dx=-50: horizontal, confirms a drag
+    wrap.dispatchEvent(move);
+  });
+
+  const [dragging, fromClass, toClass] = await dragClasses();
+  assert.equal(dragging, true, 'the live drag started');
+  assert.match(fromClass, /\bdrag-from\b/);
+  assert.match(toClass, /\bdrag-to\b/);
+  const fromTransform = await page.evaluate(
+    () => document.getElementById('panel-prayers').style.transform,
+  );
+  assert.equal(fromTransform, 'translateX(-50px)', 'the panel is following the finger 1:1');
+
+  // Release past the 60px threshold (now at dx=-100) — should commit to the next tab.
+  await page.evaluate(() => {
+    const wrap = document.querySelector('.wrap');
+    const move = new Event('touchmove', { cancelable: true });
+    move.touches = [{ clientX: 100, clientY: 300 }];
+    wrap.dispatchEvent(move);
+    const end = new Event('touchend');
+    end.changedTouches = [{ clientX: 100, clientY: 300 }];
+    wrap.dispatchEvent(end);
+  });
+  await page.waitForFunction(
+    () => !document.getElementById('panels').classList.contains('dragging'),
+    null,
+    { timeout: 2_000 },
+  );
+
+  assert.equal(await activeTabId(), 'tab-nudge', 'committed to the next tab');
+  const [, fromAfter, toAfter] = await dragClasses();
+  assert.doesNotMatch(fromAfter, /drag-(from|to)/, 'drag classes cleaned up');
+  assert.doesNotMatch(toAfter, /drag-(from|to)/, 'drag classes cleaned up');
+});
+
+test('releasing a drag under the threshold snaps back to the original tab', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
+
+  await dragTouch([
+    [170, 300], // dx=-30: confirms a drag, under the 60px commit threshold
+  ]);
+  await page.waitForFunction(
+    () => !document.getElementById('panels').classList.contains('dragging'),
+    null,
+    { timeout: 2_000 },
+  );
+
+  assert.equal(await activeTabId(), 'tab-prayers', 'snapped back — never committed');
+  const style = await page.evaluate(() => document.getElementById('panel-prayers').style.transform);
+  assert.equal(style, '', 'no leftover inline transform after snapping back');
+});
+
 test('changing the madhab saves it under prayer.madhab', async () => {
   const { puts } = await stubBackend(page); // fixture defaults to 'standard'
   await openPage(page, server.origin);
