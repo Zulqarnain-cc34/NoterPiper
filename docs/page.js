@@ -1111,6 +1111,7 @@ document.getElementById('sendWeekly').onclick = () => doNudge('weekly', 'sendWee
 // ─── Bottom tab bar: exactly one .panel visible at a time ───────────────
 // Shared by the tab-bar clicks and the horizontal-swipe gesture below, so
 // both ways of switching sections stay in sync through one code path.
+const TAB_KEY = 'noterpiper.activeTab';
 function activateTab(tab) {
   for (const t of document.querySelectorAll('.tab')) {
     const on = t === tab;
@@ -1120,7 +1121,14 @@ function activateTab(tab) {
   for (const p of document.querySelectorAll('.panel')) {
     p.classList.toggle('active', p.id === tab.dataset.panel);
   }
+  localStorage.setItem(TAB_KEY, tab.id);
 }
+// Restore whichever tab was active before a reload — otherwise every reload
+// silently dumps you back on Prayers even if you were on Dates.
+(() => {
+  const saved = document.getElementById(localStorage.getItem(TAB_KEY));
+  if (saved?.classList.contains('tab')) activateTab(saved);
+})();
 document.getElementById('tabbar').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
   if (tab) activateTab(tab);
