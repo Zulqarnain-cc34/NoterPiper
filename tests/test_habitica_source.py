@@ -4,6 +4,7 @@ Same gating as before (configured + enabled + at the set time), but categorisati
 now by the user's tags, reading only Habitica's structured fields — never a title's
 wording. Habitica (tasks + tags) is mocked; `now` is engine-supplied."""
 
+import json
 import shutil
 import urllib.error
 from datetime import datetime, timedelta, timezone
@@ -1049,6 +1050,27 @@ def test_check_publishes_attendance_summary_as_a_side_effect(monkeypatch):
     HabiticaSource().check(AT_NUDGE, CONFIG)
     assert ATTENDANCE_VAR in published
     assert '"attended": 1' in published[ATTENDANCE_VAR]
+
+
+def test_check_negates_the_raw_timezoneOffset_before_bucketing_days(monkeypatch):
+    # Habitica stores timezoneOffset in the old moment.js .zone() convention
+    # (negated-east) — a raw -300 (as on a real Asia/Karachi/UTC+5 account) means
+    # the real offset to ADD is +300 minutes, not -300. Using the raw value
+    # directly shifts early-UTC-morning entries (Fajr) a day into the past.
+    entry_utc = _ms(2026, 11, 16, hour=1)  # 01:00 UTC == 06:00 local in UTC+5 — still "today"
+    _ready(
+        monkeypatch,
+        _tasks(habits=[_habit("Fajr", history=[{"date": entry_utc}])]),
+        prefs={"dayStart": 0, "timezoneOffset": -300},
+    )
+    published = {}
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda name, value: published.setdefault(name, value),
+    )
+    HabiticaSource().check(AT_NUDGE, CONFIG)
+    today_count = json.loads(published[ATTENDANCE_VAR])["days"][-1]["count"]
+    assert today_count == 1  # must land on TODAY, not get shifted back a day
 
 
 def test_a_broken_attendance_publish_never_costs_the_real_nudge(monkeypatch):
