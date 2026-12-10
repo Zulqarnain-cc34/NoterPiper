@@ -1108,6 +1108,20 @@ document.getElementById('sendEvening').onclick = () => doNudge('evening', 'sendE
 document.getElementById('sendMorning').onclick = () => doNudge('morning', 'sendMorning');
 document.getElementById('sendWeekly').onclick = () => doNudge('weekly', 'sendWeekly');
 
+// ─── Bottom tab bar: exactly one .panel visible at a time ───────────────
+document.getElementById('tabbar').addEventListener('click', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab) return;
+  for (const t of document.querySelectorAll('.tab')) {
+    const on = t === tab;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', String(on));
+  }
+  for (const p of document.querySelectorAll('.panel')) {
+    p.classList.toggle('active', p.id === tab.dataset.panel);
+  }
+});
+
 renderMethods();
 renderPrayers();
 bind();

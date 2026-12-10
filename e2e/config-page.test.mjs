@@ -37,6 +37,11 @@ const rowVisible = (id) =>
   page.evaluate((i) => document.getElementById(i).style.display !== 'none', id);
 const value = (id) => page.evaluate((i) => document.getElementById(i).value, id);
 const text = (id) => page.evaluate((i) => document.getElementById(i).textContent, id);
+// Only the active tab's .panel is visible — Playwright's click/fill/selectOption
+// require a real, visible target, so any test touching Nudge/Ramadan/Dates content
+// must switch there first. (Reads via the evaluate-based helpers above don't care —
+// they work on hidden elements too, so most assertion-only tests need no change.)
+const goToTab = (name) => page.click(`#tab-${name}`);
 
 test('loading paints every habitica control from config.json', async () => {
   await stubBackend(page);
@@ -91,6 +96,33 @@ test('the streak badge stays hidden with no HABITICA_STREAK_SUMMARY Variable set
   assert.equal(await page.evaluate(() => document.getElementById('heroStreak').hidden), true);
 });
 
+test('the tab bar shows exactly one panel at a time, Prayers by default', async () => {
+  await stubBackend(page);
+  await openPage(page, server.origin);
+
+  const panelState = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.panel')].map((p) => [p.id, p.classList.contains('active')]),
+    );
+  const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
+
+  assert.deepEqual(await panelState(), [
+    ['panel-prayers', true],
+    ['panel-nudge', false],
+    ['panel-ramadan', false],
+    ['panel-dates', false],
+  ]);
+  assert.equal(await activeTabId(), 'tab-prayers');
+
+  for (const name of ['nudge', 'ramadan', 'dates', 'prayers']) {
+    await goToTab(name);
+    const state = await panelState();
+    assert.equal(state.filter(([, active]) => active).length, 1, 'exactly one panel active');
+    assert.equal(state.find(([id]) => id === `panel-${name}`)[1], true);
+    assert.equal(await activeTabId(), `tab-${name}`);
+  }
+});
+
 test('changing the madhab saves it under prayer.madhab', async () => {
   const { puts } = await stubBackend(page); // fixture defaults to 'standard'
   await openPage(page, server.origin);
@@ -109,6 +141,7 @@ test('changing the madhab saves it under prayer.madhab', async () => {
 test('a filter toggle saves once and does not revert', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   await page.click('#nudgeDailies'); // user switches dailies off
   await page.waitForFunction(
@@ -126,6 +159,7 @@ test('a filter toggle saves once and does not revert', async () => {
 test('morning and weekly pickers appear only while their nudge is on', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   await page.click('#morningEnabled'); // on → off
   assert.equal(await rowVisible('morningTimeRow'), false);
@@ -140,12 +174,18 @@ test('each send button dispatches its workflow with the right kind', async () =>
   const { dispatches } = await stubBackend(page);
   await openPage(page, server.origin);
 
-  for (const id of ['sendEvening', 'sendMorning', 'sendWeekly', 'ramTest']) {
+  await goToTab('nudge');
+  for (const id of ['sendEvening', 'sendMorning', 'sendWeekly']) {
     await page.click(`#${id}`);
     await page.waitForFunction((btn) => !document.getElementById(btn).disabled, id, {
       timeout: 5_000,
     });
   }
+  await goToTab('ramadan');
+  await page.click('#ramTest');
+  await page.waitForFunction(() => !document.getElementById('ramTest').disabled, null, {
+    timeout: 5_000,
+  });
 
   assert.deepEqual(
     dispatches.map((d) => [d.workflow, d.body.inputs?.kind]),
@@ -167,6 +207,7 @@ test('a concurrent writer causes a visible merge, not a silent clobber', async (
   config.habitica.morning.enabled = false; // user is about to enable it
   const { puts } = await stubBackend(page, { config, conflict: true });
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   const sawToast = page.waitForFunction(
     () => document.getElementById('toast').textContent.includes('changed on another device'),
@@ -191,6 +232,7 @@ test('a concurrent writer causes a visible merge, not a silent clobber', async (
 test('whitelist text, evening time, and streak stepper all persist', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   await page.fill('#nudgeWhitelist', 'deen, quran');
   await page.selectOption('#nudgeTime', '22:00');
@@ -210,6 +252,7 @@ test('whitelist text, evening time, and streak stepper all persist', async () =>
 test('morning time picker persists into the morning section', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   await page.selectOption('#morningTime', '05:30');
   await page.waitForFunction(
@@ -289,6 +332,7 @@ const hideFor = (minutes) =>
 test('a long-hidden tab drops its pending edit and reloads instead of clobbering', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
   assert.equal(await toggleOn('nudgeHabits'), false, 'fixture baseline: habits off');
 
   await page.click('#nudgeHabits'); // user edits → autosave scheduled (1200ms debounce)
@@ -308,6 +352,7 @@ test('a long-hidden tab drops its pending edit and reloads instead of clobbering
 test('a briefly hidden tab keeps its pending edit and saves normally', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
+  await goToTab('nudge');
 
   await page.click('#nudgeHabits'); // edit → autosave scheduled
   await hideFor(2); // under the limit → guard must NOT interfere
