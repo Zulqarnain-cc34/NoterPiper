@@ -19,15 +19,11 @@ on:
   # The *scheduled* nightly nudge is handled by the engine (prayers.yml runs every
   # plugin on its ~2-min trigger). This workflow is just the manual button.
 
-permissions:
-  contents: read
-  actions: write   # lets this run also refresh HABITICA_STREAK_SUMMARY, same as prayers.yml
-
 jobs:
   notify:
     runs-on: ubuntu-latest
     env:
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VARIABLES_TOKEN: ${{ secrets.VARIABLES_TOKEN }}   # optional — refreshes HABITICA_STREAK_SUMMARY too
       HABITICA_API_TOKEN: ${{ secrets.HABITICA_API_TOKEN }}
       HABITICA_USER_ID: ${{ secrets.HABITICA_USER_ID }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}

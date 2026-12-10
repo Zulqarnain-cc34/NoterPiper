@@ -10,8 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from noterpiper import github_vars
 
 
-def test_does_nothing_without_a_github_token(monkeypatch):
-    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+def test_does_nothing_without_a_variables_token(monkeypatch):
+    monkeypatch.delenv("VARIABLES_TOKEN", raising=False)
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/repo")
     calls = []
     monkeypatch.setattr(github_vars.net, "request", lambda *a, **kw: calls.append(a))
@@ -20,7 +20,7 @@ def test_does_nothing_without_a_github_token(monkeypatch):
 
 
 def test_patches_the_existing_variable(monkeypatch):
-    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setenv("VARIABLES_TOKEN", "tok")
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/repo")
     calls = []
     monkeypatch.setattr(
@@ -33,7 +33,7 @@ def test_patches_the_existing_variable(monkeypatch):
 
 
 def test_falls_back_to_create_when_the_variable_does_not_exist_yet(monkeypatch):
-    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setenv("VARIABLES_TOKEN", "tok")
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/repo")
     calls = []
 
@@ -52,7 +52,7 @@ def test_falls_back_to_create_when_the_variable_does_not_exist_yet(monkeypatch):
 
 
 def test_total_failure_never_raises(monkeypatch, capsys):
-    monkeypatch.setenv("GITHUB_TOKEN", "tok")
+    monkeypatch.setenv("VARIABLES_TOKEN", "tok")
     monkeypatch.setenv("GITHUB_REPOSITORY", "me/repo")
     monkeypatch.setattr(
         github_vars.net,
