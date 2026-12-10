@@ -30,14 +30,3 @@ build/
 
 # e2e dev harness (playwright) — never ship
 node_modules/
-
-# Android TWA (MOBILE-SETUP.md) — signing material and local build output,
-# never commit. The keystore itself should live outside the repo entirely —
-# if it's ever lost, no future update can be signed under the same app again.
-android/*.keystore
-android/*.jks
-android/key.properties
-android/local.properties
-android/.gradle/
-android/app/build/
-android/build/
