@@ -577,7 +577,9 @@ class HabiticaSource:
                 tasks,
                 now,
                 int(prefs.get("dayStart") or 0),
-                int(prefs.get("timezoneOffset") or 0),
+                # Habitica stores this in the old moment.js .zone() convention
+                # (negated-east) — negate it back to a real UTC offset to add.
+                -int(prefs.get("timezoneOffset") or 0),
                 config.get("attendance_names"),
             )
             if summary:
