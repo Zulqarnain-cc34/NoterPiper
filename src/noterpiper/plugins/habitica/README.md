@@ -99,6 +99,21 @@ nothing — nothing breaks.
 > **[HABITICA-DECISIONS.md](HABITICA-DECISIONS.md)**. Field shapes (for maintainers):
 > **[HABITICA-SCHEMA.md](HABITICA-SCHEMA.md)**.
 
+### Optional: the phone page's live streak badge
+
+The config page's hero can show a real "N day streak" badge, sourced from today's
+best Habitica streak. It's **off by default** and needs one more secret:
+
+1. Make a fine-grained token on this repo with **Variables → Read and write** (same
+   repo-scoping as every other token here — *Settings → Developer settings →
+   Fine-grained tokens*).
+2. `gh secret set VARIABLES_TOKEN --body "the-token"` (or paste it in the repo's
+   Settings → Secrets UI).
+
+This has to be a real PAT — GitHub's Variables API isn't reachable with the
+workflow's own `GITHUB_TOKEN` under any permission scope. Without this secret, the
+streak badge simply stays hidden; nothing else is affected.
+
 ### Completed to-dos get deleted
 
 Habitica itself deletes a completed to-do 30 days after you complete it (90 if
