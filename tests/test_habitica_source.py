@@ -11,7 +11,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from noterpiper.engine import Source
-from noterpiper.plugins.habitica import AUTH_FAIL_TITLE, NUDGE_TITLE, WEEKLY_TITLE, HabiticaSource
+from noterpiper.plugins.habitica import (
+    AUTH_FAIL_TITLE,
+    NUDGE_TITLE,
+    STREAK_VAR,
+    WEEKLY_TITLE,
+    HabiticaSource,
+    best_current_streak,
+)
 from noterpiper.plugins.habitica import weekly as state_module
 
 TZ = timezone(timedelta(hours=5))
@@ -904,3 +911,53 @@ def test_whitelist_also_filters_the_backlog_count(monkeypatch):
     )
     body = HabiticaSource().check(AT_NUDGE, {**CONFIG, "tag_whitelist": ["prayer"]})[0].body
     assert "1 open to-do" in body  # only the untagged one counts; the quran one is quiet
+
+
+# ─── best_current_streak + publishing it for the phone page's hero badge ───
+
+
+def test_best_current_streak_picks_the_longest_across_dailies_and_habits():
+    tasks = _tasks(
+        dailys=[_daily("Short", streak=2), _daily("Longest", streak=54)],
+        habits=[{"text": "A habit", "streak": 9}],
+    )
+    assert best_current_streak(tasks) == ("Longest", 54)
+
+
+def test_best_current_streak_ignores_todos_and_handles_all_zero():
+    tasks = _tasks(dailys=[_daily("Never ticked", streak=0)], todos=[_todo("Something")])
+    assert best_current_streak(tasks) == (None, 0)
+
+
+def test_check_publishes_the_best_streak_as_a_side_effect_of_the_normal_fetch(monkeypatch):
+    _ready(monkeypatch, _tasks(dailys=[_daily("Keep me", streak=12)]))
+    published = {}
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda name, value: published.setdefault(name, value),
+    )
+    HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert STREAK_VAR in published
+    assert '"streak": 12' in published[STREAK_VAR]
+    assert '"name": "Keep me"' in published[STREAK_VAR]
+
+
+def test_a_broken_streak_publish_never_costs_the_real_nudge(monkeypatch):
+    _ready(monkeypatch, _tasks(dailys=[_daily("Keep me", streak=12)]))
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("boom")),
+    )
+    notes = HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert notes and notes[0].title == NUDGE_TITLE  # the nudge still went out
+
+
+def test_nothing_to_publish_when_every_streak_is_zero(monkeypatch):
+    _ready(monkeypatch, _tasks(dailys=[_daily("Never ticked", streak=0)]))
+    published = {}
+    monkeypatch.setattr(
+        "noterpiper.plugins.habitica.github_vars.publish_variable",
+        lambda name, value: published.setdefault(name, value),
+    )
+    HabiticaSource().check(AT_NUDGE, CONFIG)
+    assert not published

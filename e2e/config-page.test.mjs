@@ -58,6 +58,39 @@ test('loading paints every habitica control from config.json', async () => {
   assert.equal(await value('madhab'), 'standard'); // fixture's non-default value painted
 });
 
+test('each prayer row shows its real clock time once Aladhan resolves', async () => {
+  await stubBackend(page); // its Aladhan stub returns Fajr 05:00 … Isha 19:00
+  await openPage(page, server.origin);
+
+  assert.equal(await text('ptime-Fajr'), '5:00 AM');
+  assert.equal(await text('ptime-Zohar'), '12:00 PM'); // Zohar's Aladhan field is Dhuhr
+  assert.equal(await text('ptime-Asr'), '3:00 PM');
+  assert.equal(await text('ptime-Maghrib'), '5:30 PM');
+  assert.equal(await text('ptime-Isha'), '7:00 PM');
+});
+
+test('the hero next-prayer countdown appears once real timings load, with sane values', async () => {
+  await stubBackend(page);
+  // The markup starts `hidden` (see index.html) — nothing paints it until real
+  // Aladhan data arrives, so there is no "fake number" state to assert against here.
+  await openPage(page, server.origin);
+  assert.equal(await page.evaluate(() => document.getElementById('heroNext').hidden), false);
+  const name = await text('heroNextName');
+  const time = await text('heroNextTime');
+  const count = await text('heroNextCount');
+  assert.ok(['Fajr', 'Zohar', 'Asr', 'Maghrib', 'Isha'].includes(name), `got ${name}`);
+  assert.match(time, /^\d{1,2}:\d{2} (AM|PM)$/);
+  assert.match(count, /^(now|in (\d+h )?\d+m)$/);
+});
+
+test('the streak badge stays hidden with no HABITICA_STREAK_SUMMARY Variable set', async () => {
+  // stubBackend's GET .../actions/variables/:name returns {value:''} for any name —
+  // an empty value must never paint a fake "0 DAY STREAK".
+  await stubBackend(page);
+  await openPage(page, server.origin);
+  assert.equal(await page.evaluate(() => document.getElementById('heroStreak').hidden), true);
+});
+
 test('changing the madhab saves it under prayer.madhab', async () => {
   const { puts } = await stubBackend(page); // fixture defaults to 'standard'
   await openPage(page, server.origin);

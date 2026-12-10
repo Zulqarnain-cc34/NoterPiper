@@ -5,9 +5,13 @@ import {
   COUNTRIES,
   decodeContent,
   encodeContent,
+  fmtClock,
+  fmtCountdown,
   fromConfig,
   isStale,
   maxOffset,
+  minutesUntil,
+  nextPrayer,
   parseWhitelist,
   prayerWindows,
   resolveState,
@@ -291,4 +295,42 @@ test('isStale: only a long-hidden tab must drop its pending edits', () => {
   assert.equal(isStale(5 * 60 * 1000), true); // at the limit → stale
   assert.equal(isStale(86_400_000), true); // the day-old tab that caused the incident
   assert.equal(isStale(1000, 500), true); // custom limit respected
+});
+
+test('fmtClock renders Aladhan 24h strings as 12h with AM/PM', () => {
+  assert.equal(fmtClock('05:08'), '5:08 AM');
+  assert.equal(fmtClock('00:00'), '12:00 AM');
+  assert.equal(fmtClock('12:00'), '12:00 PM');
+  assert.equal(fmtClock('18:02 (+05)'), '6:02 PM'); // Aladhan sometimes appends a tz offset
+});
+
+test('minutesUntil wraps to tomorrow once that time of day has passed', () => {
+  const now = new Date(2026, 0, 1, 14, 0); // 2:00 PM
+  assert.equal(minutesUntil('14:30', now), 30);
+  assert.equal(minutesUntil('14:00', now), 0);
+  assert.equal(minutesUntil('13:00', now), 23 * 60); // passed today → tomorrow
+});
+
+test('fmtCountdown formats hours+minutes, bare minutes, or now', () => {
+  assert.equal(fmtCountdown(72), 'in 1h 12m');
+  assert.equal(fmtCountdown(42), 'in 42m');
+  assert.equal(fmtCountdown(0), 'now');
+  assert.equal(fmtCountdown(-5), 'now'); // never a negative countdown
+});
+
+test('nextPrayer picks the soonest start time across all five', () => {
+  const now = new Date(2026, 0, 1, 13, 0); // 1:00 PM
+  const timings = { Fajr: '05:00', Dhuhr: '12:00', Asr: '15:30', Maghrib: '18:00', Isha: '19:30' };
+  assert.deepEqual(nextPrayer(timings, now), { prayer: 'Asr', mins: 150, time: '15:30' });
+});
+
+test('nextPrayer wraps to tomorrow’s Fajr once every prayer today has passed', () => {
+  const now = new Date(2026, 0, 1, 23, 0); // 11:00 PM
+  const timings = { Fajr: '05:00', Dhuhr: '12:00', Asr: '15:30', Maghrib: '18:00', Isha: '19:30' };
+  assert.deepEqual(nextPrayer(timings, now), { prayer: 'Fajr', mins: 6 * 60, time: '05:00' });
+});
+
+test('nextPrayer returns null for missing or malformed timings', () => {
+  assert.equal(nextPrayer({}, new Date()), null);
+  assert.equal(nextPrayer(null, new Date()), null);
 });

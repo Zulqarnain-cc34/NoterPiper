@@ -33,16 +33,18 @@ bypassing every gate and dedup.
 
 from __future__ import annotations
 
+import json
 import re
 import urllib.error
 from datetime import date, datetime
 
-from ... import api
+from ... import api, github_vars
 from ...engine import Notification
 from .._common import due_now
 from . import weekly
 
 STREAK_RISK = 7  # a daily with a streak this long is "at risk" if still unticked
+STREAK_VAR = "HABITICA_STREAK_SUMMARY"  # repo Variable the phone page's hero badge reads
 WINDOW_MIN = 5  # fire within this many minutes after the set time
 NUDGE_TITLE = "Nightly check-in"
 MORNING_TITLE = "Habitica morning briefing"
@@ -207,6 +209,17 @@ def _owe_habit(
         return  # already tapped today
     owed.counts["habits"] += 1
     owed.add(_section(h, tags, "Habits"), h["text"].strip(), _priority(h))
+
+
+def best_current_streak(tasks: dict) -> tuple[str | None, int]:
+    """(name, streak) of whichever daily or habit has the longest streak right now —
+    the single number the phone page's hero badge shows. Todos never have a streak."""
+    best_name, best_streak = None, 0
+    for t in [*tasks.get("dailys", []), *tasks.get("habits", [])]:
+        streak = int(t.get("streak") or 0)
+        if streak > best_streak:
+            best_name, best_streak = t.get("text", "").strip(), streak
+    return best_name, best_streak
 
 
 def collect(
@@ -445,6 +458,19 @@ class HabiticaSource:
             return []  # other HTTP error (5xx, etc.) → skip tonight, don't crash
         except Exception:
             return []  # Habitica down / network → skip tonight, don't crash
+
+        # Publish today's best streak for the phone page's hero badge — a side effect
+        # of the fetch above, so it costs zero extra Habitica API calls. Never lets a
+        # publish failure touch the notifications this run actually exists to send.
+        try:
+            name, streak = best_current_streak(tasks)
+            if name and streak:
+                github_vars.publish_variable(
+                    STREAK_VAR, json.dumps({"name": name, "streak": streak})
+                )
+        except Exception as e:
+            print(f"[warn] streak summary publish skipped: {e}")
+
         c = collect(
             tasks,
             tags,

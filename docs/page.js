@@ -7,9 +7,13 @@ import {
   COUNTRIES,
   decodeContent,
   encodeContent,
+  fmtClock,
+  fmtCountdown,
   fromConfig,
   isStale,
   maxOffset,
+  nextPrayer,
+  PRAYER_START_FIELD,
   PRAYERS,
   prayerWindows,
   resolveState,
@@ -102,7 +106,8 @@ let pending = false,
   resolved = null,
   debounce,
   seq = 0,
-  windows = {};
+  windows = {},
+  liveTimings = null; // raw Aladhan timings, for the hero countdown + per-prayer clock times
 const aladhan = (city, country, method) =>
   `https://api.aladhan.com/v1/timingsByCity?city=${encodeURIComponent(city)}&country=${encodeURIComponent(country)}&method=${encodeURIComponent(method)}`;
 
@@ -137,7 +142,10 @@ async function checkCity() {
   if (tz) state.timezone = tz;
   if (timings) {
     windows = prayerWindows(timings);
+    liveTimings = timings;
     clampAll();
+    renderPrayerTimes();
+    renderHeroNext();
   } // cap offsets to each prayer's window
   pending = false;
   paint();
@@ -200,13 +208,39 @@ function paint() {
   }
   g('save').disabled = st !== 'valid' || !validTime(g('nudgeTime').value);
 }
+// One small hand-drawn icon + a distinct color per prayer — purely decorative,
+// mirrors the chosen mockup's per-prayer identity (sun → sunset → crescent).
+const PICON = {
+  Fajr: {
+    bg: '#FFE08A',
+    svg: '<path d="M3 18h18M5 18c0-5 3-7 7-7s7 2 7 7" stroke="var(--ink)" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="12" cy="9" r="3" fill="var(--gold-dark,#D99A00)" stroke="var(--ink)" stroke-width="2"/>',
+  },
+  Zohar: {
+    bg: '#FFD1A9',
+    svg: '<circle cx="12" cy="12" r="6" fill="var(--coral)" stroke="var(--ink)" stroke-width="2.2"/><g stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/></g>',
+  },
+  Asr: {
+    bg: '#FFC79E',
+    svg: '<path d="M4 16c3-6 13-6 16 0" stroke="var(--ink)" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="12" cy="14" r="5" fill="var(--coral-dark,#CC3F26)" stroke="var(--ink)" stroke-width="2"/>',
+  },
+  Maghrib: {
+    bg: '#D6A4FF',
+    svg: '<path d="M3 18 Q12 8 21 18" stroke="var(--ink)" stroke-width="2.2" fill="none"/><circle cx="12" cy="17" r="4.5" fill="var(--purple)" stroke="var(--ink)" stroke-width="2"/>',
+  },
+  Isha: {
+    bg: '#B9A4E6',
+    svg: '<path d="M15 3a7 7 0 100 18 7 7 0 01-7-7 7 7 0 017-11z" fill="var(--purple-dark,#5636D1)" stroke="var(--ink)" stroke-width="2"/>',
+  },
+};
 function renderPrayers() {
   document.getElementById('prayers').innerHTML = PRAYERS.map((p) => {
     const rule = state.reminders[p] || { before_end: 30 };
     const mode = 'after_start' in rule ? 'after' : 'before';
     const n = rule.after_start ?? rule.before_end ?? 30;
+    const icon = PICON[p];
     return `<div class="prow" data-prayer="${p}">
-        <div class="pname"><span class="pdot"></span>${p}</div>
+        <div class="picon" style="background:${icon.bg}"><svg width="22" height="22" viewBox="0 0 24 24">${icon.svg}</svg></div>
+        <div class="pname">${p}<span class="ptime" id="ptime-${p}"></span></div>
         <div class="pctrl">
           <div class="stepper">
             <button data-step="-5">−</button>
@@ -216,6 +250,44 @@ function renderPrayers() {
           <button class="mode"><span class="sw">⇄</span> <b>${mode}</b></button>
         </div></div>`;
   }).join('');
+  renderPrayerTimes(); // in case liveTimings already arrived before this (re)render
+}
+// Each prayer's real clock time, once Aladhan has resolved (public data, no token).
+function renderPrayerTimes() {
+  if (!liveTimings) return;
+  for (const p of PRAYERS) {
+    const el = document.getElementById(`ptime-${p}`);
+    const t = liveTimings[PRAYER_START_FIELD[p]];
+    if (el && t != null) el.textContent = fmtClock(t);
+  }
+}
+// The hero's "next up" countdown — stays hidden until real timings exist (see HTML).
+let heroTickTimer = null;
+function renderHeroNext() {
+  if (!liveTimings) return;
+  const next = nextPrayer(liveTimings, new Date());
+  if (!next) return;
+  document.getElementById('heroNextName').textContent = next.prayer;
+  document.getElementById('heroNextTime').textContent = fmtClock(next.time);
+  document.getElementById('heroNextCount').textContent = fmtCountdown(next.mins);
+  document.getElementById('heroNext').hidden = false;
+  if (!heroTickTimer) heroTickTimer = setInterval(renderHeroNext, 30_000); // keep the countdown fresh
+}
+// The hero's streak badge — only ever shown with a real number from the private
+// HABITICA_STREAK_SUMMARY Variable (written server-side by the Habitica plugin);
+// never guessed, never shown at all if the Habitica plugin isn't configured yet.
+async function loadStreak() {
+  try {
+    const raw = await ghGetVar('HABITICA_STREAK_SUMMARY');
+    if (!raw) return;
+    const { name, streak } = JSON.parse(raw);
+    if (!streak) return;
+    document.getElementById('heroStreakNum').textContent = streak;
+    document.getElementById('heroStreakTask').textContent = name || '';
+    document.getElementById('heroStreak').hidden = false;
+  } catch {
+    /* no streak yet, or not connected — the badge just stays hidden */
+  }
 }
 // Inline city suggestions (our own dropdown — appears right under the field, not
 // the native one that pops at the bottom of the screen on mobile).
@@ -807,6 +879,7 @@ async function loadConfig() {
       document.body.classList.remove('loading');
     }
     await loadLocationFromVars(); // authoritative refresh from private Variables
+    loadStreak(); // best-effort, non-blocking — hero badge stays hidden until it resolves
     writeLocCache(); // remember it for next time
     renderPrayers();
     applyState();

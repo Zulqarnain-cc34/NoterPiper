@@ -3,6 +3,51 @@
 
 export const PRAYERS = ['Fajr', 'Zohar', 'Asr', 'Maghrib', 'Isha'];
 
+// Each prayer's Aladhan start-time field name (Zohar is Aladhan's "Dhuhr").
+export const PRAYER_START_FIELD = {
+  Fajr: 'Fajr',
+  Zohar: 'Dhuhr',
+  Asr: 'Asr',
+  Maghrib: 'Maghrib',
+  Isha: 'Isha',
+};
+
+// Aladhan's "05:08 (+05)" (or plain "05:08") → "5:08 AM", for display only.
+export function fmtClock(t) {
+  const [h, m] = String(t).trim().split(' ')[0].split(':').map(Number);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+// Minutes from `now` until the next occurrence of "HH:MM" — wraps to tomorrow if
+// that time of day has already passed today.
+export function minutesUntil(hhmm, now) {
+  const [h, m] = String(hhmm).trim().split(' ')[0].split(':').map(Number);
+  const diff = h * 60 + m - (now.getHours() * 60 + now.getMinutes());
+  return diff < 0 ? diff + 24 * 60 : diff;
+}
+
+// "in 1h 12m" / "in 42m" / "now" — never negative, never a bare "0m".
+export function fmtCountdown(mins) {
+  if (mins <= 0) return 'now';
+  const h = Math.floor(mins / 60),
+    m = mins % 60;
+  return `in ${h ? `${h}h ` : ''}${m}m`;
+}
+
+// The soonest upcoming prayer (today, or tomorrow's Fajr if every one today has
+// passed) from raw Aladhan timings — null if the timings are missing/malformed.
+export function nextPrayer(timings, now) {
+  let best = null;
+  for (const p of PRAYERS) {
+    const t = timings?.[PRAYER_START_FIELD[p]];
+    if (t == null) continue;
+    const mins = minutesUntil(t, now);
+    if (!best || mins < best.mins) best = { prayer: p, mins, time: t };
+  }
+  return best;
+}
+
 // "HH:MM" in a real 24-hour range.
 export function validTime(t) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
