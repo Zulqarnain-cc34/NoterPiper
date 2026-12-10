@@ -55,6 +55,16 @@ MADHABS = {
 }
 DEFAULT_MADHAB = "hanafi"
 
+# Every axis a madhab preset can set, and the raw values a direct config.json
+# override may use for it — this table is the ONLY place that knows the axes
+# exist. A future axis (say Aladhan adds a third juristic parameter) is one new
+# line here and one new key in each MADHABS preset — nothing else in this file
+# changes, because _resolve_profile below is generic over whatever's in here.
+AXIS_VALUES: dict[str, tuple[str, ...]] = {
+    "asr_school": ("0", "1"),
+    "isha_end": ("Fajr", "Midnight"),
+}
+
 
 def _madhab_profile(name) -> dict:
     """The chosen madhab's settings, falling back to the default on anything
@@ -63,22 +73,25 @@ def _madhab_profile(name) -> dict:
 
 
 def _resolve_profile(config: dict) -> dict:
-    """The madhab's profile, with each axis individually overridable. `madhab`
-    alone is the common case (one coherent default); `asr_school`/`isha_end`
-    are opt-in escape hatches for someone who wants to mix the two axes rather
-    than pick one of the two bundled presets — never UI-exposed (that would
-    reintroduce the two-disconnected-knobs problem for the common case), but a
-    real, honest parameter for anyone editing config.json directly."""
+    """The madhab's profile, with every axis in AXIS_VALUES individually
+    overridable by a same-named raw config key. `madhab` alone is the common
+    case (one coherent default); a raw override like `asr_school` or `isha_end`
+    is an opt-in escape hatch for mixing axes instead of picking one of the
+    bundled presets — never UI-exposed (that would reintroduce the two-
+    disconnected-knobs problem for the common case), but a real, honest
+    parameter for anyone editing config.json directly. An override with an
+    unrecognized value is ignored, same crash-proof fallback as an unrecognized
+    `madhab` itself — never a typo that breaks the plugin."""
     profile = dict(
         _madhab_profile(config.get("madhab", DEFAULT_MADHAB))
     )  # copy — don't mutate MADHABS
-    if config.get("asr_school") is not None:
-        profile["asr_school"] = str(config["asr_school"])
-    isha_end = config.get("isha_end")
-    if isha_end is not None:
-        normalized = str(isha_end).strip().capitalize()
-        if normalized in ("Fajr", "Midnight"):
-            profile["isha_end"] = normalized
+    for axis, valid_values in AXIS_VALUES.items():
+        raw = config.get(axis)
+        if raw is None:
+            continue
+        match = next((v for v in valid_values if v.lower() == str(raw).strip().lower()), None)
+        if match is not None:
+            profile[axis] = match
     return profile
 
 

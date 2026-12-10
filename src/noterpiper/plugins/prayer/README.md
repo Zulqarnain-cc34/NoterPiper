@@ -79,8 +79,13 @@ token the **Variables** permission), so your city stays private but still editab
 | `prayer.reminders.<prayer>` | `{ "after_start": N }` (N min after it begins) **or** `{ "before_end": N }` (N min before its window closes) |
 | `prayer.window` *(optional)* | Minutes a reminder stays "due" — defaults to 5 |
 
-An unrecognized `madhab` or `isha_end` value falls back to the default/implied
-choice rather than breaking the plugin — same crash-proof philosophy throughout.
+`asr_school` and `isha_end` aren't two separately hand-written special cases —
+they're the two entries in `AXIS_VALUES` (see `__init__.py`), and the override
+logic is one generic loop over that table. A real third juristic axis, if
+Aladhan ever exposes one, is a new `AXIS_VALUES` entry plus a new key in each
+`MADHABS` preset — not new override code. An unrecognized value for `madhab`
+or any advanced override falls back to the default/implied choice rather than
+breaking the plugin — same crash-proof philosophy throughout.
 
 ## Security
 
