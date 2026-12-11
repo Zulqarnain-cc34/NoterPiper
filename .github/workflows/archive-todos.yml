@@ -19,6 +19,12 @@ name: Archive completed to-dos
 on:
   workflow_dispatch:
 
+# Least privilege: this job never touches GITHUB_TOKEN — all its real work (Habitica,
+# the archive Gist) goes through its own secrets — so it only needs read access to check
+# out the code.
+permissions:
+  contents: read
+
 jobs:
   archive:
     runs-on: ubuntu-latest

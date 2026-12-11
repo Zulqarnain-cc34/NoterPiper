@@ -8,6 +8,12 @@ name: Ramadan Test
 on:
   workflow_dispatch:
 
+# Least privilege: this job never touches GITHUB_TOKEN — all its real work (ntfy/
+# webhook) goes through its own secrets — so it only needs read access to check out
+# the code.
+permissions:
+  contents: read
+
 jobs:
   ramadan:
     runs-on: ubuntu-latest
