@@ -9,7 +9,7 @@ reproducible for anyone.
     PRAYER_COUNTRY   your country, e.g. Turkey          (overrides config.json)
     PRAYER_METHOD    Aladhan calc method id             (overrides config.json)
     PRAYER_TIMEZONE  IANA tz, e.g. Europe/Istanbul      (overrides config.json)
-    HABITICA_API_TOKEN / HABITICA_USER_ID   enable the optional nightly nudge
+    HABITICA_API_TOKEN / HABITICA_USER_ID   enable the optional Habitica nudges
 """
 
 from __future__ import annotations

@@ -35,7 +35,7 @@ jobs:
       PRAYER_COUNTRY: ${{ vars.PRAYER_COUNTRY }}
       PRAYER_METHOD: ${{ vars.PRAYER_METHOD }}
       PRAYER_TIMEZONE: ${{ vars.PRAYER_TIMEZONE }}
-      # Habitica (optional) — lets the engine run the nightly nudge plugin too.
+      # Habitica (optional) — lets the engine run the Habitica nudges plugin too.
       HABITICA_API_TOKEN: ${{ secrets.HABITICA_API_TOKEN }}
       HABITICA_USER_ID: ${{ secrets.HABITICA_USER_ID }}
       # Optional 2nd channel — a webhook URL (Discord / Slack / Home Assistant / …).

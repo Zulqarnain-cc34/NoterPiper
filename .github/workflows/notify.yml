@@ -16,7 +16,7 @@ on:
         type: choice
         options: [evening, morning, weekly]
         default: evening
-  # The *scheduled* nightly nudge is handled by the engine (prayers.yml runs every
+  # The *scheduled* Habitica nudges are handled by the engine (prayers.yml runs every
   # plugin on its ~2-min trigger). This workflow is just the manual button.
 
 jobs:
@@ -46,7 +46,7 @@ jobs:
           path: .noterpiper_state
           key: noterpiper-state-${{ github.run_id }}
           restore-keys: noterpiper-state-
-      # run_engine.py forces just the Habitica nudge; core is stdlib, plugins bring their own deps.
+      # run_engine.py forces just the Habitica plugin; core is stdlib, plugins bring their own deps.
       - run: python scripts/run_engine.py
 
       # Push an urgent alert (and GitHub emails you too) if the nightly job breaks.
