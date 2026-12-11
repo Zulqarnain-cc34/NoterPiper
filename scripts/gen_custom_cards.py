@@ -2,10 +2,12 @@
 """Generate docs/custom_cards.json + docs/cards/<id>.js from each plugin's custom card.
 
 A plugin that needs richer UI than `config_schema` can express ships its own
-`docs_card/card.js` (a module exporting `mount(container, ctx)`) next to its Source.
-This script finds every discovered plugin's `docs_card/card.js`, copies it to
-`docs/cards/<id>.js`, and records a manifest the config page loads from — so a plugin
-with a custom card needs **zero app wiring** either, same as `config_schema` plugins.
+`docs_card/card.js` (a module exporting `mount(container, ctx)`, and optionally
+`title`/`ownTab`/`icon`) next to its Source. This script finds every discovered
+plugin's `docs_card/card.js` and copies it to `docs/cards/<id>.js`; the manifest is
+just the list of ids that have one — all the per-card metadata lives in the JS module
+itself (one file, one source of truth), not split across Python and JS. A plugin with
+a custom card needs **zero app wiring** either, same as `config_schema` plugins.
 
 Run it whenever a plugin's custom card changes:
 
@@ -40,13 +42,9 @@ def _card_js(source) -> Path | None:
     return card if card.is_file() else None
 
 
-def build_manifest(sources) -> dict:
-    """{plugin_id: {"title": ...}} for every plugin that ships a docs_card/card.js."""
-    out: dict = {}
-    for s in sources:
-        if _card_js(s) is not None:
-            out[s.id] = {"title": getattr(s, "card_title", None) or s.id.capitalize()}
-    return out
+def build_manifest(sources) -> list[str]:
+    """Ids of every plugin that ships a docs_card/card.js, sorted for a stable diff."""
+    return sorted(s.id for s in sources if _card_js(s) is not None)
 
 
 def write_cards(sources) -> None:
