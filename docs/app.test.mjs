@@ -78,18 +78,18 @@ test('toConfig writes the at-risk streak threshold as a number', () => {
   assert.equal(typeof c.habitica.streak_risk, 'number');
 });
 
-test('fromConfig reads the ramadan controls with safe defaults', () => {
-  const on = fromConfig({});
-  assert.equal(on.ramadanEnabled, true);
-  assert.equal(on.ramadanSuhoorLead, 45);
-  assert.equal(on.ramadanIftarLead, 0);
-  const set = fromConfig({ ramadan: { enabled: false, suhoor_lead: 30, iftar_lead: 10 } });
-  assert.equal(set.ramadanEnabled, false);
-  assert.equal(set.ramadanSuhoorLead, 30);
-  assert.equal(set.ramadanIftarLead, 10);
+test('fromConfig reads ramadan (a customCardIds plugin, no schema) via the generic ext slice', () => {
+  // ramadan has no config_schema — its card.js is the only thing that knows its
+  // field defaults (45/0) — fromConfig just passes the raw saved object through.
+  const on = fromConfig({}, {}, ['ramadan']);
+  assert.deepEqual(on.ext.ramadan, {});
+  const set = fromConfig({ ramadan: { enabled: false, suhoor_lead: 30, iftar_lead: 10 } }, {}, [
+    'ramadan',
+  ]);
+  assert.deepEqual(set.ext.ramadan, { enabled: false, suhoor_lead: 30, iftar_lead: 10 });
 });
 
-test('toConfig writes the ramadan controls as real values', () => {
+test('toConfig writes ramadan back into config.ramadan via the generic ext round-trip', () => {
   const c = toConfig({
     city: 'Makkah',
     country: 'Saudi Arabia',
@@ -98,9 +98,7 @@ test('toConfig writes the ramadan controls as real values', () => {
     reminders: {},
     nudgeTime: '21:30',
     nudgeEnabled: true,
-    ramadanEnabled: false,
-    ramadanSuhoorLead: 30,
-    ramadanIftarLead: 15,
+    ext: { ramadan: { enabled: false, suhoor_lead: 30, iftar_lead: 15 } },
   });
   assert.equal(c.ramadan.enabled, false);
   assert.equal(typeof c.ramadan.enabled, 'boolean');
