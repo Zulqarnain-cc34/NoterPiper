@@ -5,6 +5,8 @@ config slice, return the prayers due right now as Notifications. Aladhan is mock
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from noterpiper.engine import Source
 from noterpiper.plugins import prayer as prayer_module
 from noterpiper.plugins.prayer import PrayerSource, _resolve_profile, fetch_timings
@@ -25,6 +27,16 @@ CONFIG = {
     "method": "4",
     "reminders": {"Fajr": {"after_start": 5}, "Maghrib": {"before_end": 30}},
 }
+
+
+@pytest.fixture(autouse=True)
+def _no_attendance_network_calls(monkeypatch):
+    # check() also always runs the attendance side-effect (attendance_enabled defaults to
+    # True) — without this, a real .env with live Habitica credentials makes every test in
+    # this file hit the real Habitica API. These tests are about prayer-time logic, not
+    # attendance, so the correct fix is just telling it Habitica isn't configured, not
+    # faking its response. autouse so it covers every test, not just ones calling _patch().
+    monkeypatch.setattr("noterpiper.plugins.prayer.api.configured", lambda: False)
 
 
 def _patch(monkeypatch, timings=TIMINGS):
