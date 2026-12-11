@@ -45,13 +45,13 @@ def test_notification_is_immutable():
 
 
 def test_a_class_with_id_and_check_is_a_Source():
-    class Gym:
-        id = "gym"
+    class Yoga:
+        id = "yoga"
 
         def check(self, now: datetime, config: dict) -> list:
             return []
 
-    assert isinstance(Gym(), Source)
+    assert isinstance(Yoga(), Source)
 
 
 def test_a_class_missing_the_contract_is_not_a_Source():

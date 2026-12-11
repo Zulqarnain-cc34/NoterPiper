@@ -46,7 +46,6 @@ def test_select_sources_runs_all_by_default():
         "habitica",
         "ramadan",
         "dates",
-        "gym",
     }
 
 

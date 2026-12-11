@@ -41,7 +41,6 @@ def test_discovers_every_shipped_source():
         "habitica",
         "ramadan",
         "dates",
-        "gym",
     }
 
 
@@ -87,6 +86,5 @@ def test_discover_all_combines_in_repo_and_installed(monkeypatch):
         "habitica",
         "ramadan",
         "dates",
-        "gym",
         "weather",
     }
