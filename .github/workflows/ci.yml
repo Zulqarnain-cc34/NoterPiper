@@ -23,6 +23,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: "pip"
       - run: pip install -r requirements.txt
       - run: ruff check                   # lint gate (E/F/I/UP/B/W)
       - run: ruff format --check          # fail if anything isn't ruff-formatted
@@ -30,8 +31,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "20"
+          cache: npm
       - run: node --test docs/            # config page (pure-logic tests)
-      - run: npx --yes @biomejs/biome@2.6.8 ci   # config-page JS: lint + format gate
+      - run: npm ci
+      - run: npx biome ci .                # config-page JS: lint + format gate — version
+                                            # pinned in package.json, not here, so a local
+                                            # `npx biome` always matches CI (see the biome
+                                            # gotcha in PR #68/#69's history)
 
   # The config page in a real (headless) browser: real DOM + autosave + send buttons
   # against a stubbed GitHub/Aladhan backend (e2e/helpers.mjs). Catches the wiring

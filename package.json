@@ -6,6 +6,7 @@
     "test:page": "node --test e2e/"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.8",
     "playwright": "^1.49.0"
   }
 }
