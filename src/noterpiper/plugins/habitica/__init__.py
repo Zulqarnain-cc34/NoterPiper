@@ -36,7 +36,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 
 from ... import api, github_vars
 from ...engine import Notification
@@ -45,10 +45,6 @@ from . import weekly
 
 STREAK_RISK = 7  # a daily with a streak this long is "at risk" if still unticked
 STREAK_VAR = "HABITICA_STREAK_SUMMARY"  # repo Variable the phone page's hero badge reads
-ATTENDANCE_VAR = (
-    "HABITICA_ATTENDANCE_SUMMARY"  # repo Variable the phone page's consistency card reads
-)
-ATTENDANCE_DAYS = 7
 WINDOW_MIN = 5  # fire within this many minutes after the set time
 NUDGE_TITLE = "Nightly check-in"
 MORNING_TITLE = "Habitica morning briefing"
@@ -224,97 +220,6 @@ def best_current_streak(tasks: dict) -> tuple[str | None, int]:
         if streak > best_streak:
             best_name, best_streak = t.get("text", "").strip(), streak
     return best_name, best_streak
-
-
-# ─── 7-day prayer attendance (phone page's consistency card) ───
-#
-# Attendance is tracked as 5 Habitica habits, one per prayer, each with both a +
-# (prayed in jamaah) and - (prayed alone) side — see the plugin's own docstring note
-# or HABITICA-SETUP.md. "Attended" means either side was tapped that day; a day with
-# no tap at all has no history entry, which is exactly Habitica's own semantics for a
-# habit (verified against habitica/common/script/ops/scoreTask.js): a day is only
-# added to `history` when it's actually scored, one entry per Habitica-day, never
-# backfilled for a skipped day.
-PRAYER_ORDER = ("fajr", "dhuhr", "asr", "maghrib", "isha")
-# Common transliteration variants, so a stock Habitica setup matches with zero config —
-# confirmed against a live account where Dhuhr was actually named "Zohar".
-DEFAULT_PRAYER_ALIASES: dict[str, tuple[str, ...]] = {
-    "fajr": ("fajr",),
-    "dhuhr": ("dhuhr", "zuhr", "zohar", "zuhar", "duhr", "thuhr"),
-    "asr": ("asr",),
-    "maghrib": ("maghrib", "magrib"),
-    "isha": ("isha", "ishaa", "esha"),
-}
-
-
-def _habitica_day(date_ms: float, day_start: int, tz_offset_min: int) -> date:
-    """Which Habitica calendar day a raw history-entry timestamp belongs to — shift
-    into the user's local time, then roll back a day if it's before their dayStart
-    hour. Mirrors Habitica's own _lastHistoryEntryWasToday bucketing exactly."""
-    utc_dt = datetime.fromtimestamp(date_ms / 1000, tz=timezone.utc)
-    local_dt = utc_dt + timedelta(minutes=tz_offset_min)
-    if local_dt.hour < day_start:
-        local_dt -= timedelta(days=1)
-    return local_dt.date()
-
-
-def _match_prayer_habits(habits: list[dict], overrides: dict[str, str] | None) -> dict[str, dict]:
-    """{prayer_key: habit_task}, for whichever of the 5 prayers has a habit whose
-    (trimmed, lowercased) name matches a built-in alias or a config override."""
-    overrides = overrides or {}
-    found: dict[str, dict] = {}
-    for key in PRAYER_ORDER:
-        names = set(DEFAULT_PRAYER_ALIASES[key])
-        override = overrides.get(key)
-        if override:
-            names.add(str(override).strip().lower())
-        for h in habits:
-            if str(h.get("text", "")).strip().lower() in names:
-                found[key] = h
-                break
-    return found
-
-
-def attendance_summary(
-    tasks: dict,
-    now: datetime,
-    day_start: int = 0,
-    tz_offset_min: int = 0,
-    prayer_name_overrides: dict[str, str] | None = None,
-    days: int = ATTENDANCE_DAYS,
-) -> dict | None:
-    """Rolling `days`-day prayer attendance across whichever prayer habits are
-    found. Returns None if none are found at all — the feature stays silent rather
-    than guessing at prayers that were never configured."""
-    found = _match_prayer_habits(tasks.get("habits", []), prayer_name_overrides)
-    if not found:
-        return None
-
-    attended_days_by_prayer = {
-        key: {
-            _habitica_day(e["date"], day_start, tz_offset_min)
-            for e in habit.get("history", [])
-            if e.get("date") is not None
-        }
-        for key, habit in found.items()
-    }
-    today = _habitica_day(now.timestamp() * 1000, day_start, tz_offset_min)
-    window = [today - timedelta(days=i) for i in range(days - 1, -1, -1)]  # oldest → newest
-    per_day = [
-        sum(1 for attended in attended_days_by_prayer.values() if day in attended) for day in window
-    ]
-
-    attended = sum(per_day)
-    total = len(found) * days
-    return {
-        "percentage": round(attended / total * 100) if total else 0,
-        "attended": attended,
-        "total": total,
-        "days": [
-            {"weekday": d.strftime("%a")[0], "count": c, "of": len(found)}
-            for d, c in zip(window, per_day, strict=True)
-        ],
-    }
 
 
 def collect(
@@ -523,7 +428,6 @@ class HabiticaSource:
         "notify_habits": True,
         "notify_todos": True,
         "tag_whitelist": None,
-        "attendance_names": {},  # per-prayer habit-name override, e.g. {"dhuhr": "Zuhr"}
         "morning": {"enabled": False, "time": "06:00"},
         "weekly": {"enabled": False, "day": "Sunday", "time": "19:00"},
     }
@@ -566,26 +470,6 @@ class HabiticaSource:
                 )
         except Exception as e:
             print(f"[warn] streak summary publish skipped: {e}")
-
-        # Publish 7-day prayer attendance for the phone page's consistency card.
-        # Unlike the streak above this needs one extra Habitica call (user prefs, for
-        # day-boundary/timezone) — a deliberate, small exception to "zero extra calls".
-        # Same isolation: never lets a publish failure touch the nudge itself.
-        try:
-            prefs = api.fetch_user_prefs()
-            summary = attendance_summary(
-                tasks,
-                now,
-                int(prefs.get("dayStart") or 0),
-                # Habitica stores this in the old moment.js .zone() convention
-                # (negated-east) — negate it back to a real UTC offset to add.
-                -int(prefs.get("timezoneOffset") or 0),
-                config.get("attendance_names"),
-            )
-            if summary:
-                github_vars.publish_variable(ATTENDANCE_VAR, json.dumps(summary))
-        except Exception as e:
-            print(f"[warn] attendance summary publish skipped: {e}")
 
         c = collect(
             tasks,
