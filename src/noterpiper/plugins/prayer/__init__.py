@@ -3,19 +3,25 @@
 The prayer-time logic behind the Source contract: fetch today's times (Aladhan),
 work out each prayer's reminder moment from its rule, and return the ones due *now*.
 `now` is supplied by the engine (timezone-aware), so this is pure and testable.
+
+Also publishes the optional 7-day Habitica prayer-attendance summary (see
+`attendance.py`) as a side effect of `check()` — isolated so a publish failure never
+costs the real prayer-time notifications this plugin exists to send.
 """
 
 from __future__ import annotations
 
+import json
 import urllib.error
 import urllib.parse
 from datetime import datetime, timedelta
 
-from ... import net
+from ... import api, github_vars, net
 from ...engine import Notification
 from .._common import due_at as _due
 from .._common import fmt as _fmt
 from .._common import to_dt as _to_dt
+from .attendance import ATTENDANCE_VAR, attendance_summary
 
 # When each prayer STARTS and when its window ENDS (ends when the next one starts).
 # Isha's end is madhab-dependent — see MADHABS below; this entry is the fallback.
@@ -132,6 +138,32 @@ def fetch_timings(
     return timings
 
 
+def _publish_attendance(now: datetime, config: dict) -> None:
+    """Publish the 7-day Habitica prayer-attendance summary, if Habitica's configured
+    and matching habits exist. Costs two extra Habitica API calls (tasks + prefs) on
+    top of whatever the `habitica` plugin itself already does — a deliberate, small
+    cost for keeping attendance logic where it belongs (see attendance.py), isolated
+    from the real prayer-time notifications: a failure here never costs those."""
+    if not api.configured():
+        return
+    try:
+        tasks = api.fetch_tasks_by_type()
+        prefs = api.fetch_user_prefs()
+        summary = attendance_summary(
+            tasks,
+            now,
+            int(prefs.get("dayStart") or 0),
+            # Habitica stores this in the old moment.js .zone() convention
+            # (negated-east) — negate it back to a real UTC offset to add.
+            -int(prefs.get("timezoneOffset") or 0),
+            config.get("attendance_names"),
+        )
+        if summary:
+            github_vars.publish_variable(ATTENDANCE_VAR, json.dumps(summary))
+    except Exception as e:
+        print(f"[warn] attendance summary publish skipped: {e}")
+
+
 class PrayerSource:
     id = "prayer"
     wants_location = True  # city/country/method/timezone come from the shared location
@@ -142,9 +174,15 @@ class PrayerSource:
         "madhab": DEFAULT_MADHAB,  # "hanafi" (default) or "standard" — drives Asr + Isha together
         "asr_school": None,  # advanced override: "0" or "1" — beats whatever `madhab` implies
         "isha_end": None,  # advanced override: "Fajr" or "Midnight" — beats whatever `madhab` implies
+        "attendance_enabled": True,  # 7-day Habitica attendance card — on if Habitica's configured
+        "attendance_names": {},  # per-prayer habit-name override, e.g. {"dhuhr": "Zuhr"}
     }
 
     def check(self, now: datetime, config: dict) -> list[Notification]:
+        # Independent of the main switch below: attendance has its own on/off and
+        # doesn't depend on Aladhan, so it still runs if prayer-time reminders are off.
+        if config.get("attendance_enabled", True):
+            _publish_attendance(now, config)
         if not config.get("enabled", True):  # same off-switch every other plugin has
             return []
         profile = _resolve_profile(config)
