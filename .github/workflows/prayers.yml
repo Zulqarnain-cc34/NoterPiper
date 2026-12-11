@@ -20,9 +20,14 @@ name: Prayer Reminders
 # README for how to make one; without it the streak badge just stays hidden.
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"   # every 5 minutes — sends reminders live when due
-  workflow_dispatch:
+  workflow_dispatch:   # the real trigger — cron-job.org calls this every ~2 min (see
+                        # SETUP.md step 2); GitHub's own `schedule:` can't be trusted to
+                        # fire this often, so there's deliberately no `schedule:` here.
+
+# Guards against the (rare) case of a slow run still going when the next ~2-min
+# trigger fires — never run two engine passes concurrently.
+concurrency:
+  group: prayers
 
 jobs:
   schedule-prayers:
@@ -45,6 +50,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: "pip"
       # Optional: install any third-party (pip) plugins the deployer listed.
       - run: '[ -f plugins-requirements.txt ] && pip install -r plugins-requirements.txt || echo "no third-party plugins"'
       # Multi-run state (the Habitica weekly digest's week) rides the Actions cache:

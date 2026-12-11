@@ -15,6 +15,7 @@ reproducible for anyone.
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import overload
 
@@ -23,6 +24,7 @@ ENV_FILE = PROJECT_ROOT / ".env"
 DATA_DIR = PROJECT_ROOT / "data"
 
 
+@lru_cache(maxsize=1)
 def _load_env_file(path: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     if path.exists():

@@ -479,7 +479,8 @@ function readForm() {
 //     the generic "extras" area — see injectOwnTabCards() below.
 // Schema controls bind to state.ext[pluginId][key] and autosave through onEdit(); a
 // custom card gets the same binding via ctx.getConfig/setConfig.
-const CUSTOM_CARDS = ['prayer', 'habitica'];
+const LEGACY_HAND_WIRED = ['prayer', 'habitica']; // not yet migrated onto config_schema
+// or a custom card — still hand-built in docs/index.html + this file, further up.
 let extSchema = {};
 const customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
 const DEFAULT_CARD_ICON =
@@ -497,7 +498,7 @@ async function loadExtSchema() {
     const r = await fetch('plugins.schema.json', { cache: 'no-store' });
     const all = r.ok ? await r.json() : {};
     extSchema = Object.fromEntries(
-      Object.entries(all).filter(([id]) => !CUSTOM_CARDS.includes(id)),
+      Object.entries(all).filter(([id]) => !LEGACY_HAND_WIRED.includes(id)),
     );
   } catch {
     extSchema = {};
