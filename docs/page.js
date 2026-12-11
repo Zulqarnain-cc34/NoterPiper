@@ -18,7 +18,6 @@ import {
   prayerWindows,
   resolveState,
   toConfig,
-  validTime,
 } from './app.js';
 
 // Offline shell: a default config stands in until loadConfig() fetches the real file.
@@ -77,28 +76,6 @@ function renderMethods() {
   document.getElementById('country').innerHTML = COUNTRIES.map(
     (c) => `<option value="${c}">${c}</option>`,
   ).join('');
-  const slots = (from, to) => {
-    // half-hour <option>s in [from, to]
-    let out = '';
-    for (let h = from; h <= to; h++)
-      for (const m of ['00', '30'])
-        out += `<option value="${String(h).padStart(2, '0')}:${m}">${String(h).padStart(2, '0')}:${m}</option>`;
-    return out;
-  };
-  document.getElementById('nudgeTime').innerHTML = slots(18, 23); // evening sweep window
-  document.getElementById('morningTime').innerHTML = slots(4, 11); // a sane morning range
-  document.getElementById('weeklyTime').innerHTML = slots(8, 22); // any waking hour
-  document.getElementById('weeklyDay').innerHTML = [
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ]
-    .map((d) => `<option value="${d}">${d}</option>`)
-    .join('');
 }
 
 // ─── live city validation against Aladhan (the real "can't save a bad city" check) ───
@@ -208,7 +185,7 @@ function paint() {
     txt.textContent = `“${city}” not found`;
     tag.textContent = 'can’t resolve';
   }
-  g('save').disabled = st !== 'valid' || !validTime(g('nudgeTime').value);
+  g('save').disabled = st !== 'valid';
 }
 // One small hand-drawn icon + a distinct color per prayer — purely decorative,
 // mirrors the chosen mockup's per-prayer identity (sun → sunset → crescent).
@@ -341,53 +318,10 @@ function renderSuggest(q) {
 // only place that does — it runs at init and again after every config load).
 function bind() {
   const g = (id) => document.getElementById(id);
-  // Toggles and steppers: flip/step state, repaint, and autosave (onEdit).
-  const wireToggle = (id, key, after) => {
-    g(id).classList.toggle('off', !state[key]);
-    g(id).onclick = (e) => {
-      state[key] = !state[key];
-      e.currentTarget.classList.toggle('off', !state[key]);
-      if (after) after();
-      onEdit();
-    };
-  };
-  const wireStepper = (id, valId, key, lo, hi) => {
-    g(valId).textContent = state[key];
-    g(id).onclick = (e) => {
-      const step = e.target.dataset.step;
-      if (!step) return;
-      state[key] = Math.min(hi, Math.max(lo, state[key] + parseInt(step, 10)));
-      g(valId).textContent = state[key];
-      onEdit();
-    };
-  };
-  wireToggle('nudgeEnabled', 'nudgeEnabled', updateNudgeOpts);
-  wireToggle('nudgeDailies', 'nudgeDailies');
-  wireToggle('nudgeHabits', 'nudgeHabits');
-  wireToggle('nudgeTodos', 'nudgeTodos');
-  g('nudgeWhitelist').oninput = () => {
-    state.nudgeWhitelist = g('nudgeWhitelist').value;
-    onEdit();
-  };
-  wireToggle('morningEnabled', 'morningEnabled', updateMorningWeeklyRows);
-  wireToggle('weeklyEnabled', 'weeklyEnabled', updateMorningWeeklyRows);
-  g('morningTime').onchange = () => {
-    state.morningTime = g('morningTime').value;
-    onEdit();
-  };
-  g('weeklyDay').onchange = () => {
-    state.weeklyDay = g('weeklyDay').value;
-    onEdit();
-  };
   g('madhab').onchange = () => {
     state.madhab = g('madhab').value;
     onEdit();
   };
-  g('weeklyTime').onchange = () => {
-    state.weeklyTime = g('weeklyTime').value;
-    onEdit();
-  };
-  wireStepper('streakStepper', 'streakVal', 'nudgeStreakRisk', 1, 60);
   g('city').oninput = () => {
     resolved = null;
     userTouched = true;
@@ -426,10 +360,6 @@ function bind() {
     userTouched = true;
     checkCity();
   };
-  g('nudgeTime').onchange = () => {
-    paint();
-    onEdit();
-  };
   document.getElementById('prayers').addEventListener('click', (e) => {
     const prow = e.target.closest('.prow');
     if (!prow) return;
@@ -457,19 +387,18 @@ function writeRule(p, prow) {
   const mode = prow.querySelector('.mode b').textContent;
   state.reminders[p] = mode === 'after' ? { after_start: n } : { before_end: n };
 }
-// Controls that get validated before saving (location, nudge time) are read here at
-// save time; every other control writes `state` directly in its own handler.
+// Controls that get validated before saving (location) are read here at save
+// time; every other control writes `state` directly in its own handler.
 function readForm() {
   const g = (id) => document.getElementById(id);
   state.city = g('city').value.trim();
   state.country = g('country').value.trim();
   state.method = g('method').value;
-  state.nudgeTime = g('nudgeTime').value.trim();
   return state;
 }
 
 // ─── Schema-driven plugin cards ───────────────────────────────────────────
-// prayer/habitica keep their hand-built cards above (ramadan migrated onto the
+// prayer keeps its hand-built card above (ramadan and habitica migrated onto the
 // custom-card mechanism below); every OTHER plugin gets a generic card here with zero
 // app code, via one of two mechanisms:
 //   • `config_schema` (→ plugins.schema.json)  — simple fields, rendered by makeControl()
@@ -479,7 +408,7 @@ function readForm() {
 //     the generic "extras" area — see injectOwnTabCards() below.
 // Schema controls bind to state.ext[pluginId][key] and autosave through onEdit(); a
 // custom card gets the same binding via ctx.getConfig/setConfig.
-const LEGACY_HAND_WIRED = ['prayer', 'habitica']; // not yet migrated onto config_schema
+const LEGACY_HAND_WIRED = ['prayer']; // not yet migrated onto config_schema
 // or a custom card — still hand-built in docs/index.html + this file, further up.
 let extSchema = {};
 const customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
@@ -940,22 +869,6 @@ function applyState() {
   g('country').value = state.country;
   setSel('method', state.method, `Method ${state.method}`); // never drop an unlisted method
   setSel('madhab', state.madhab);
-  setSel('nudgeTime', state.nudgeTime);
-  g('nudgeEnabled').classList.toggle('off', !state.nudgeEnabled);
-  g('streakVal').textContent = state.nudgeStreakRisk;
-  g('nudgeDailies').classList.toggle('off', !state.nudgeDailies);
-  g('nudgeHabits').classList.toggle('off', !state.nudgeHabits);
-  g('nudgeTodos').classList.toggle('off', !state.nudgeTodos);
-  if (document.activeElement !== g('nudgeWhitelist'))
-    // never clobber mid-typing
-    g('nudgeWhitelist').value = state.nudgeWhitelist;
-  g('morningEnabled').classList.toggle('off', !state.morningEnabled);
-  g('weeklyEnabled').classList.toggle('off', !state.weeklyEnabled);
-  setSel('morningTime', state.morningTime);
-  setSel('weeklyDay', state.weeklyDay);
-  setSel('weeklyTime', state.weeklyTime);
-  updateMorningWeeklyRows();
-  updateNudgeOpts();
   renderExtCards();
   syncGear();
 }
@@ -1081,10 +994,6 @@ document.addEventListener('visibilitychange', () => {
 const doSave = () => saveNow(false); // the manual "Save changes" button
 async function saveNow(auto = false) {
   const g = (id) => document.getElementById(id);
-  if (!validTime(g('nudgeTime').value)) {
-    if (!auto) toast('Enter a valid time (HH:MM)', true);
-    return;
-  }
   if (resolveState(g('city').value.trim(), pending, resolved) !== 'valid') {
     setStatus('unsaved · check the city');
     if (!auto) toast('Check the city — it must resolve first', true);
@@ -1202,16 +1111,6 @@ async function dispatchWorkflow(file, inputs, btn) {
   }
   b.disabled = false;
 }
-const doNudge = (kind, btnId) => dispatchWorkflow('notify.yml', { kind }, btnId);
-function updateNudgeOpts() {
-  document.getElementById('nudgeOpts').style.display = state.nudgeEnabled ? 'block' : 'none';
-}
-function updateMorningWeeklyRows() {
-  // the time/day pickers only matter when their nudge is on
-  document.getElementById('morningTimeRow').style.display = state.morningEnabled ? '' : 'none';
-  document.getElementById('weeklyDayRow').style.display = state.weeklyEnabled ? '' : 'none';
-  document.getElementById('weeklyTimeRow').style.display = state.weeklyEnabled ? '' : 'none';
-}
 // ─── Settings sheet: location + connection, opened from the ⚙ in the app bar ───
 function openSettings() {
   document.getElementById('settingsSheet').classList.add('open');
@@ -1243,9 +1142,6 @@ document.getElementById('saveToken').onclick = () => {
   loadConfig();
 };
 document.getElementById('save').onclick = doSave;
-document.getElementById('sendEvening').onclick = () => doNudge('evening', 'sendEvening');
-document.getElementById('sendMorning').onclick = () => doNudge('morning', 'sendMorning');
-document.getElementById('sendWeekly').onclick = () => doNudge('weekly', 'sendWeekly');
 
 // ─── Bottom tab bar: exactly one .panel visible at a time ───────────────
 // Shared by the tab-bar clicks and the horizontal-swipe gesture below, so

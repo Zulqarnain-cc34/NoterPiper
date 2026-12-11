@@ -133,15 +133,15 @@ don't duplicate it here; it's kept in sync with `registry.py` and
 `gen_plugin_schema.py` directly. See also **[PLUGINS.md](PLUGINS.md)** for what ships
 today, and the plugin READMEs for worked examples.
 
-> **Known gap (being fixed):** `prayer` and `habitica` predate both the `config_schema`
-> mechanism and the custom-card extension point, and still hand-build their phone-page
-> card directly in `docs/page.js`, bypassing the generic systems a new plugin gets for
-> free. `dates` uses `config_schema`; `ramadan` is the worked example for a custom card
-> (richer UI than plain fields, with zero edits to `docs/page.js` or `docs/index.html` —
-> see PLUGIN-AUTHORING.md §5.5) — it was the first of the three legacy cards migrated
-> onto the mechanism, using its `ownTab` option to keep its own dedicated tab with no
-> UX change. Migrating `prayer` and `habitica` the same way is tracked as follow-up
-> work.
+> **Known gap (being fixed):** `prayer` predates both the `config_schema` mechanism and
+> the custom-card extension point, and still hand-builds its phone-page card directly
+> in `docs/page.js`, bypassing the generic systems a new plugin gets for free. `dates`
+> uses `config_schema`; `ramadan` and `habitica` are the worked examples for a custom
+> card (richer UI than plain fields, with zero edits to `docs/page.js` or
+> `docs/index.html` — see PLUGIN-AUTHORING.md §5.5) — they were the first two legacy
+> cards migrated onto the mechanism, using the `ownTab` option to keep their own
+> dedicated tab with no UX change. Migrating `prayer` the same way is tracked as
+> follow-up work.
 
 ## Editing from your phone
 

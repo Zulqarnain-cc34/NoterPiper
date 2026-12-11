@@ -48,15 +48,6 @@ export function nextPrayer(timings, now) {
   return best;
 }
 
-// "HH:MM" in a real 24-hour range.
-export function validTime(t) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
-  if (!m) return false;
-  const h = +m[1],
-    mi = +m[2];
-  return h >= 0 && h < 24 && mi >= 0 && mi < 60;
-}
-
 // Pure mapping for the location "resolve line": empty / typing(pending) / valid / unknown.
 export function resolveState(city, pending, resolved) {
   if (!String(city).trim()) return 'empty';
@@ -164,19 +155,9 @@ export function decodeContent(b64) {
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
 }
 
-// "prayer, Quran" → ["prayer", "quran"] · empty/blank → null (no filtering).
-// Mirrors the engine's whitelist normalization (lowercase, trimmed).
-export function parseWhitelist(text) {
-  const names = String(text || '')
-    .split(',')
-    .map((p) => p.trim().toLowerCase())
-    .filter(Boolean);
-  return names.length ? names : null;
-}
-
 // config.json object → flat form state the controls bind to.
-// Reads the keyed shape ({habitica,prayer,ramadan}); falls back to the legacy shape
-// (a `nudge` section, top-level `reminders`) so an un-migrated file still loads.
+// Reads the keyed shape ({habitica,prayer,ramadan}); falls back to top-level `reminders`
+// so an un-migrated file still loads. Plugin sections (habitica included) live in `ext`.
 // `extSchema` is the generated plugins.schema.json minus the custom-card plugins; each of
 // its plugins gets a generic slice in `ext` (its schema defaults overlaid by config[id]).
 // `customCardIds` (plugins.json's custom_cards.json keys) get a slice too, with no schema
@@ -184,10 +165,6 @@ export function parseWhitelist(text) {
 // fallback the moment the page reloads or repaints after a save.
 export function fromConfig(o = {}, extSchema = {}, customCardIds = []) {
   const sec = (k) => (o && typeof o[k] === 'object' && o[k]) || {};
-  const nudge = { ...sec('nudge'), ...sec('habitica') }; // 'habitica' (new) wins over legacy 'nudge'
-  const sub = (k) => (nudge[k] && typeof nudge[k] === 'object' && nudge[k]) || {};
-  const morning = sub('morning');
-  const weekly = sub('weekly');
   const prayer = sec('prayer');
   const ext = {};
   for (const id of new Set([...Object.keys(extSchema), ...customCardIds])) {
@@ -200,23 +177,6 @@ export function fromConfig(o = {}, extSchema = {}, customCardIds = []) {
     timezone: o.timezone ?? '',
     reminders: prayer.reminders ?? o.reminders ?? {},
     madhab: prayer.madhab ?? 'hanafi',
-    nudgeTime: nudge.time ?? '21:30',
-    nudgeEnabled: nudge.enabled !== false, // default on; only explicit false is off
-    nudgeStreakRisk:
-      Number.isFinite(+nudge.streak_risk) && +nudge.streak_risk > 0 ? +nudge.streak_risk : 7,
-    // Quiet mode: type toggles default on; the whitelist binds as a comma string.
-    nudgeDailies: nudge.notify_dailies !== false,
-    nudgeHabits: nudge.notify_habits !== false,
-    nudgeTodos: nudge.notify_todos !== false,
-    nudgeWhitelist: Array.isArray(nudge.tag_whitelist)
-      ? nudge.tag_whitelist.join(', ')
-      : nudge.tag_whitelist || '',
-    // Morning briefing + weekly digest: opt-in extras — only explicit true is on.
-    morningEnabled: morning.enabled === true,
-    morningTime: morning.time ?? '06:00',
-    weeklyEnabled: weekly.enabled === true,
-    weeklyDay: weekly.day ?? 'Sunday',
-    weeklyTime: weekly.time ?? '19:00',
     ext,
   };
 }
@@ -231,27 +191,6 @@ export function toConfig(s, base = {}) {
     method: String(s.method),
     timezone: s.timezone,
     prayer: { ...(base.prayer || {}), reminders: s.reminders, madhab: s.madhab },
-    habitica: {
-      ...(base.habitica || {}),
-      time: s.nudgeTime,
-      enabled: Boolean(s.nudgeEnabled),
-      streak_risk: Number(s.nudgeStreakRisk),
-      notify_dailies: Boolean(s.nudgeDailies),
-      notify_habits: Boolean(s.nudgeHabits),
-      notify_todos: Boolean(s.nudgeTodos),
-      tag_whitelist: parseWhitelist(s.nudgeWhitelist),
-      morning: {
-        ...(base.habitica?.morning || {}),
-        enabled: Boolean(s.morningEnabled),
-        time: s.morningTime,
-      },
-      weekly: {
-        ...(base.habitica?.weekly || {}),
-        enabled: Boolean(s.weeklyEnabled),
-        day: s.weeklyDay,
-        time: s.weeklyTime,
-      },
-    },
   };
   for (const [id, vals] of Object.entries(s.ext || {})) {
     // schema-driven and custom-card plugins (ramadan included — see fromConfig)

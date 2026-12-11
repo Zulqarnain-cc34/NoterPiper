@@ -12,70 +12,40 @@ import {
   maxOffset,
   minutesUntil,
   nextPrayer,
-  parseWhitelist,
   prayerWindows,
   resolveState,
   toConfig,
-  validTime,
 } from './app.js';
 
-test('toConfig writes the keyed shape — habitica section, reminders under prayer', () => {
-  const c = toConfig({
-    city: 'Makkah',
-    country: 'Saudi Arabia',
-    method: '4',
-    timezone: 'Asia/Riyadh',
-    reminders: { Isha: { after_start: 60 } },
-    nudgeTime: '21:30',
-    nudgeEnabled: false,
-  });
-  assert.equal(c.habitica.enabled, false);
-  assert.equal(typeof c.habitica.enabled, 'boolean');
-  assert.equal(c.habitica.time, '21:30');
-  assert.deepEqual(c.prayer.reminders, { Isha: { after_start: 60 } }); // reminders live under prayer
-  assert.equal(c.nudge, undefined); // legacy section dropped on save
-  assert.equal(c.reminders, undefined); // legacy top-level reminders dropped
-  assert.equal(c.city, 'Makkah');
-});
-
-test('fromConfig/toConfig migrates a legacy file to keyed + preserves unknown keys', () => {
-  const legacy = {
-    city: 'X',
-    country: 'Y',
-    method: '1',
-    timezone: 'Z',
-    reminders: { Isha: { after_start: 60 } },
-    nudge: { time: '21:30', enabled: true },
-    _future: 'keep',
+test('fromConfig/toConfig round-trip habitica entirely through the generic ext slice', () => {
+  const file = {
+    habitica: {
+      time: '22:00',
+      enabled: false,
+      streak_risk: 14,
+      notify_dailies: false,
+      notify_habits: true,
+      notify_todos: true,
+      tag_whitelist: ['deen', 'quran'],
+      morning: { enabled: true, time: '05:30' },
+      weekly: { enabled: true, day: 'Friday', time: '20:00' },
+    },
   };
+  const st = fromConfig(file, {}, ['habitica']);
+  assert.deepEqual(st.ext.habitica, file.habitica);
+  assert.equal(st.nudgeTime, undefined);
+  assert.equal(st.morningEnabled, undefined);
+  const back = toConfig(st, file);
+  assert.deepEqual(back.habitica, file.habitica);
+});
+
+test('toConfig drops the legacy nudge section and never resurrects it from habitica', () => {
+  // No customCardIds passed here on purpose: this pins the no-ext-slice-at-all case
+  // (habitica unknown to fromConfig), distinct from the ext-round-trip test above.
+  const legacy = { nudge: { time: '21:30', enabled: true } };
   const back = toConfig(fromConfig(legacy), legacy);
-  assert.equal(back._future, 'keep'); // unknown top-level key survives
-  assert.equal(back.habitica.enabled, true); // nudge -> habitica
-  assert.deepEqual(back.prayer.reminders, { Isha: { after_start: 60 } });
-  assert.equal(back.nudge, undefined); // legacy removed
-  assert.equal(back.reminders, undefined);
-  assert.equal(back.city, 'X');
-});
-
-test('fromConfig reads the at-risk streak — keyed habitica, and legacy nudge', () => {
-  assert.equal(fromConfig({}).nudgeStreakRisk, 7); // default
-  assert.equal(fromConfig({ habitica: { streak_risk: 14 } }).nudgeStreakRisk, 14); // new
-  assert.equal(fromConfig({ nudge: { streak_risk: 9 } }).nudgeStreakRisk, 9); // legacy still read
-});
-
-test('toConfig writes the at-risk streak threshold as a number', () => {
-  const c = toConfig({
-    city: 'Makkah',
-    country: 'Saudi Arabia',
-    method: '4',
-    timezone: 'Asia/Riyadh',
-    reminders: {},
-    nudgeTime: '21:30',
-    nudgeEnabled: true,
-    nudgeStreakRisk: 10,
-  });
-  assert.equal(c.habitica.streak_risk, 10);
-  assert.equal(typeof c.habitica.streak_risk, 'number');
+  assert.equal(back.nudge, undefined);
+  assert.equal(back.habitica, undefined); // ext stays {} → nothing written
 });
 
 test('fromConfig reads ramadan (a customCardIds plugin, no schema) via the generic ext slice', () => {
@@ -153,13 +123,6 @@ test('no ext plugins → nothing extra written', () => {
   assert.equal(c.dates, undefined);
 });
 
-test('validTime accepts HH:MM, rejects junk and out-of-range', () => {
-  assert.equal(validTime('21:30'), true);
-  assert.equal(validTime('9pm'), false);
-  assert.equal(validTime('99:99'), false);
-  assert.equal(validTime(''), false);
-});
-
 test('resolveState maps the four UI states', () => {
   assert.equal(resolveState('', false, null), 'empty');
   assert.equal(resolveState('Mak', true, null), 'typing'); // check pending
@@ -211,40 +174,19 @@ test('maxOffset leaves a margin, rounds to 5, caps when unknown', () => {
   assert.equal(maxOffset(0), 120); // not resolved yet
 });
 
-test('parseWhitelist normalizes a comma string; blank means no filter', () => {
-  assert.deepEqual(parseWhitelist('prayer, Quran'), ['prayer', 'quran']);
-  assert.deepEqual(parseWhitelist('  deen  '), ['deen']);
-  assert.equal(parseWhitelist(''), null);
-  assert.equal(parseWhitelist('  ,  '), null);
-  assert.equal(parseWhitelist(undefined), null);
-});
-
-test('quiet-mode filters round-trip through fromConfig/toConfig', () => {
-  const file = {
-    habitica: {
-      time: '21:00',
-      enabled: true,
-      streak_risk: 40,
-      notify_dailies: false,
-      notify_todos: true,
-      tag_whitelist: ['prayer', 'quran'],
-    },
+test('toConfig preserves unknown top-level keys and migrates legacy top-level reminders under prayer', () => {
+  const legacy = {
+    city: 'X',
+    country: 'Y',
+    method: '1',
+    timezone: 'Z',
+    reminders: { Isha: { after_start: 60 } },
+    _future: 'keep',
   };
-  const s = fromConfig(file);
-  assert.equal(s.nudgeDailies, false);
-  assert.equal(s.nudgeHabits, true); // absent → default on
-  assert.equal(s.nudgeTodos, true);
-  assert.equal(s.nudgeWhitelist, 'prayer, quran'); // list binds as a comma string
-  const back = toConfig(s, file);
-  assert.equal(back.habitica.notify_dailies, false);
-  assert.equal(back.habitica.notify_habits, true);
-  assert.deepEqual(back.habitica.tag_whitelist, ['prayer', 'quran']);
-});
-
-test('an empty whitelist field saves as null — filtering off', () => {
-  const s = fromConfig({ habitica: { tag_whitelist: null } });
-  assert.equal(s.nudgeWhitelist, '');
-  assert.equal(toConfig(s).habitica.tag_whitelist, null);
+  const back = toConfig(fromConfig(legacy), legacy);
+  assert.equal(back._future, 'keep');
+  assert.deepEqual(back.prayer.reminders, { Isha: { after_start: 60 } });
+  assert.equal(back.reminders, undefined);
 });
 
 test('madhab defaults to hanafi and round-trips through fromConfig/toConfig', () => {
@@ -253,30 +195,6 @@ test('madhab defaults to hanafi and round-trips through fromConfig/toConfig', ()
   const s = fromConfig(file);
   assert.equal(s.madhab, 'standard');
   assert.equal(toConfig(s, file).prayer.madhab, 'standard');
-});
-
-test('morning + weekly schedules round-trip; opt-in means only explicit true is on', () => {
-  // Absent sections → defaults: both off, sane times.
-  const d = fromConfig({});
-  assert.equal(d.morningEnabled, false);
-  assert.equal(d.morningTime, '06:00');
-  assert.equal(d.weeklyEnabled, false);
-  assert.equal(d.weeklyDay, 'Sunday');
-  assert.equal(d.weeklyTime, '19:00');
-  // A configured file round-trips exactly.
-  const file = {
-    habitica: {
-      morning: { enabled: true, time: '05:30' },
-      weekly: { enabled: true, day: 'Friday', time: '20:00' },
-    },
-  };
-  const s = fromConfig(file);
-  assert.equal(s.morningEnabled, true);
-  assert.equal(s.morningTime, '05:30');
-  assert.equal(s.weeklyDay, 'Friday');
-  const back = toConfig(s, file);
-  assert.deepEqual(back.habitica.morning, { enabled: true, time: '05:30' });
-  assert.deepEqual(back.habitica.weekly, { enabled: true, day: 'Friday', time: '20:00' });
 });
 
 test('decodeContent inverts encodeContent, unicode included', () => {
