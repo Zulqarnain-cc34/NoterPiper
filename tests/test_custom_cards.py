@@ -16,7 +16,7 @@ from noterpiper.engine.registry import discover_all  # noqa: E402
 
 def test_manifest_includes_plugins_that_ship_a_docs_card():
     manifest = gen_custom_cards.build_manifest(discover_all(plugins))
-    assert manifest["gym"] == {"title": "Gym"}
+    assert "gym" in manifest
 
 
 def test_a_plugin_without_a_docs_card_is_omitted():
@@ -26,32 +26,33 @@ def test_a_plugin_without_a_docs_card_is_omitted():
         def check(self, now, config):
             return []
 
-    assert gen_custom_cards.build_manifest([Bare()]) == {}
+    assert gen_custom_cards.build_manifest([Bare()]) == []
 
 
-def test_card_title_defaults_to_the_capitalized_id(tmp_path, monkeypatch):
-    # A plugin with no explicit card_title falls back to id.capitalize() — build a real
-    # docs_card/card.js on disk (as a real plugin's module dir would have) so
+def test_manifest_is_sorted_for_a_stable_diff(tmp_path, monkeypatch):
+    # Build two fake plugins on disk (as a real plugin's module dir would have) so
     # inspect.getfile() resolution is exercised for real, not mocked around.
-    module_dir = tmp_path / "widget"
-    (module_dir / "docs_card").mkdir(parents=True)
-    fake_module = module_dir / "__init__.py"
-    fake_module.write_text("")
-    (module_dir / "docs_card" / "card.js").write_text("export function mount() {}\n")
+    for name in ("zebra", "ant"):
+        module_dir = tmp_path / name
+        (module_dir / "docs_card").mkdir(parents=True)
+        (module_dir / "__init__.py").write_text("")
+        (module_dir / "docs_card" / "card.js").write_text("export function mount() {}\n")
     monkeypatch.syspath_prepend(str(tmp_path))
     import importlib
 
-    widget = importlib.import_module("widget")
+    sources = []
+    for name in ("zebra", "ant"):
+        mod = importlib.import_module(name)
 
-    class Widget:
-        id = "widget"
+        class Source:
+            id = name
 
-        def check(self, now, config):
-            return []
+            def check(self, now, config):
+                return []
 
-    Widget.__module__ = widget.__name__
-    manifest = gen_custom_cards.build_manifest([Widget()])
-    assert manifest == {"widget": {"title": "Widget"}}
+        Source.__module__ = mod.__name__
+        sources.append(Source())
+    assert gen_custom_cards.build_manifest(sources) == ["ant", "zebra"]
 
 
 def test_committed_manifest_and_cards_are_in_sync_with_the_generator():

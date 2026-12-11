@@ -141,6 +141,11 @@ src/noterpiper/plugins/<your_id>/
 ```
 
 ```js
+export const title = 'My Plugin';  // optional; defaults to id.capitalize()
+export const ownTab = false;       // true for your own tab-bar entry + panel (see below)
+export const icon = '<svg>…</svg>'; // optional raw SVG for the tab (ownTab only; a
+                                     // generic dot if omitted)
+
 export function mount(container, ctx) {
   // container: an empty <div>, already placed on the config page — render into it.
   // ctx.getConfig(key, fallback) / ctx.setConfig(key, value): bound to your plugin's
@@ -150,9 +155,13 @@ export function mount(container, ctx) {
 }
 ```
 
-No `config_schema` needed alongside it — a custom card replaces it, not adds to it. An
-optional `card_title` class attribute sets the card's heading (defaults to
-`id.capitalize()`). Then regenerate, same idea as the schema:
+No `config_schema` needed alongside it — a custom card replaces it, not adds to it. By
+default it renders inside the shared "extras" area, next to any other custom/schema
+cards. Set `ownTab = true` for a real tab-bar entry + panel instead — useful when your
+plugin is substantial enough to deserve its own section rather than sharing one with
+everything else. All of a card's identity (title/ownTab/icon) lives in the JS module
+itself — nothing to declare on the Python `Source` class. Then regenerate, same idea as
+the schema:
 
 ```bash
 python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js

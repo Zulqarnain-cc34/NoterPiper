@@ -475,12 +475,17 @@ function readForm() {
 // a generic card here with zero app code, via one of two mechanisms:
 //   • `config_schema` (→ plugins.schema.json)  — simple fields, rendered by makeControl()
 //   • a custom card (→ custom_cards.json + cards/<id>.js) — the plugin supplies its own
-//     mount(container, ctx) for UI config_schema can't express (see PLUGIN-AUTHORING.md §5.5)
+//     mount(container, ctx) for UI config_schema can't express (see PLUGIN-AUTHORING.md §5.5).
+//     A custom card can also request its own tab bar entry (ownTab) instead of sharing
+//     the generic "extras" area — see injectOwnTabCards() below.
 // Schema controls bind to state.ext[pluginId][key] and autosave through onEdit(); a
 // custom card gets the same binding via ctx.getConfig/setConfig.
 const CUSTOM_CARDS = ['prayer', 'habitica', 'ramadan'];
 let extSchema = {};
-let customCards = {}; // {id: {title}} — plugins with their own cards/<id>.js
+let customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
+const DEFAULT_CARD_ICON =
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none">' +
+  '<circle cx="12" cy="12" r="6" fill="var(--ink)"/></svg>';
 const esc = (s) =>
   String(s).replace(
     /[&<>"]/g,
@@ -498,11 +503,59 @@ async function loadExtSchema() {
   } catch {
     extSchema = {};
   } // local file:// or missing file → no ext cards, page unaffected
+}
+
+// Fetch the custom-card manifest and import every module exactly once, caching each
+// one's exports. Resolved before anything that needs it (the tab bar, the config
+// round-trip) — see `customCardsReady` below, the single shared promise both wait on.
+async function loadCustomCardModules() {
+  let ids = [];
   try {
     const r = await fetch('custom_cards.json', { cache: 'no-store' });
-    customCards = r.ok ? await r.json() : {};
+    ids = r.ok ? await r.json() : [];
   } catch {
-    customCards = {};
+    ids = [];
+  }
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        const mod = await import(`./cards/${id}.js`);
+        customCardModules[id] = {
+          title: mod.title || title(id),
+          ownTab: Boolean(mod.ownTab),
+          icon: mod.icon || DEFAULT_CARD_ICON,
+          mount: mod.mount,
+        };
+      } catch (e) {
+        console.error(`custom card "${id}" failed to load`, e);
+      }
+    }),
+  );
+}
+const customCardsReady = loadCustomCardModules(); // kicks off immediately; await, don't re-run
+
+// A custom card with ownTab:true gets a real tab-bar entry + panel, built from exactly
+// the same markup shape as the built-in tabs — indistinguishable once injected. Must
+// run (and this must be awaited) before the tab-restore/swipe code below captures its
+// one-time `.tab` list, or a dynamically-added tab would be invisible to both.
+function injectOwnTabCards() {
+  const tabbar = document.getElementById('tabbar');
+  const panels = document.getElementById('panels');
+  for (const [id, mod] of Object.entries(customCardModules)) {
+    if (!mod.ownTab || document.getElementById(`tab-${id}`)) continue;
+    const btn = document.createElement('button');
+    btn.className = 'tab';
+    btn.id = `tab-${id}`;
+    btn.dataset.panel = `panel-${id}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', 'false');
+    btn.innerHTML = `${mod.icon}<span>${esc(mod.title)}</span>`;
+    tabbar.appendChild(btn);
+    const panel = document.createElement('div');
+    panel.className = 'panel';
+    panel.id = `panel-${id}`;
+    panel.innerHTML = `<div class="label">${esc(mod.title)}</div><div class="card"></div>`;
+    panels.appendChild(panel);
   }
 }
 
@@ -713,31 +766,43 @@ function renderExtCards() {
     }
     host.append(label, card);
   }
-  for (const [id, spec] of Object.entries(customCards)) mountCustomCard(host, id, spec);
+  for (const [id, mod] of Object.entries(customCardModules)) {
+    if (mod.ownTab) continue; // has its own tab/panel — mounted by mountOwnTabCards()
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = mod.title;
+    const card = document.createElement('div');
+    card.className = 'card';
+    host.append(label, card);
+    mountCustomCard(card, id, mod);
+  }
+  mountOwnTabCards();
 }
 
-// Mount one plugin-supplied custom card (best-effort: a broken/missing module never
-// breaks the rest of the page). ctx is the full contract a card module can rely on —
-// see PLUGIN-AUTHORING.md §5.5 before changing its shape.
-async function mountCustomCard(host, id, spec) {
-  const label = document.createElement('div');
-  label.className = 'label';
-  label.textContent = spec.title || title(id);
-  const card = document.createElement('div');
-  card.className = 'card';
-  host.append(label, card);
+// Mount every ownTab custom card into the panel injectOwnTabCards() already built —
+// called every repaint, same as the shared-area cards, so live config is reflected.
+function mountOwnTabCards() {
+  for (const [id, mod] of Object.entries(customCardModules)) {
+    if (!mod.ownTab) continue;
+    const card = document.querySelector(`#panel-${id} .card`);
+    if (card) mountCustomCard(card, id, mod);
+  }
+}
+
+// Mount one plugin-supplied custom card into an already-placed container
+// (best-effort: a broken module never breaks the rest of the page). ctx is the full
+// contract a card module can rely on — see PLUGIN-AUTHORING.md §5.5 before changing it.
+function mountCustomCard(container, id, mod) {
   try {
-    const mod = await import(`./cards/${id}.js`);
-    mod.mount(card, {
+    mod.mount(container, {
       getConfig: (key, fallback) => extVal(id, key) ?? fallback,
       setConfig: (key, value) => setExt(id, key, value),
       ghGetVar,
       esc,
     });
   } catch (e) {
-    label.remove();
-    card.remove();
-    console.error(`custom card "${id}" failed to load`, e);
+    container.innerHTML = '';
+    console.error(`custom card "${id}" failed to mount`, e);
   }
 }
 
@@ -921,13 +986,14 @@ async function loadLocationFromVars() {
 }
 async function loadConfig() {
   const cached = readLocCache();
+  await customCardsReady; // same shared promise injectOwnTabCards() awaits — no re-fetch
   await loadExtSchema(); // ext plugin schema → generic cards (best-effort)
   try {
     const d = await ghGet('/contents/config.json?ref=main'); // public read — no token needed
     const loaded = JSON.parse(decodeContent(d.content));
     loadedBase = loaded;
     loadedSha = d.sha; // what our state is derived from (see saveNow)
-    state = fromConfig(loaded, extSchema, Object.keys(customCards));
+    state = fromConfig(loaded, extSchema, Object.keys(customCardModules));
     if (cached) {
       // instant: paint last-known real location, reveal now
       Object.assign(state, cached);
@@ -1065,7 +1131,7 @@ async function saveNow(auto = false) {
           method: state.method,
           timezone: state.timezone,
         };
-        state = Object.assign(fromConfig(next, extSchema, Object.keys(customCards)), loc);
+        state = Object.assign(fromConfig(next, extSchema, Object.keys(customCardModules)), loc);
         applyState();
         break;
       } catch (e) {
@@ -1182,26 +1248,31 @@ function activateTab(tab) {
   }
   localStorage.setItem(TAB_KEY, tab.id);
 }
-// Restore whichever tab was active before a reload — otherwise every reload
-// silently dumps you back on Prayers even if you were on Dates.
-(() => {
-  const saved = document.getElementById(localStorage.getItem(TAB_KEY));
-  if (saved?.classList.contains('tab')) activateTab(saved);
-})();
 document.getElementById('tabbar').addEventListener('click', (e) => {
   const tab = e.target.closest('.tab');
   if (tab) activateTab(tab);
-});
+}); // event delegation — catches clicks on a tab injectOwnTabCards() adds later too
 
-// Swipe left/right anywhere on the content to move to the next/previous tab —
-// the same destinations as tapping the tab bar, just reachable by gesture too.
-// The panel visually follows your finger in real time: once a drag is
-// confirmed horizontal, the incoming panel is pulled in from off-screen at a
-// 1:1 ratio with the touch, then either finishes the trip or snaps back on
-// release, depending on how far it got. Ignored while the settings sheet is
-// open, or for a gesture that's more vertical than horizontal (that's just
-// normal page scrolling, left untouched — see the activation check below).
-(() => {
+// Both the tab restore and the swipe setup below need the FULL tab list, including
+// any ownTab custom cards — so this whole section waits on customCardsReady and
+// injects them first; otherwise a dynamically-added tab would be invisible to both.
+(async () => {
+  await customCardsReady;
+  injectOwnTabCards();
+
+  // Restore whichever tab was active before a reload — otherwise every reload
+  // silently dumps you back on Prayers even if you were on Dates.
+  const saved = document.getElementById(localStorage.getItem(TAB_KEY));
+  if (saved?.classList.contains('tab')) activateTab(saved);
+
+  // Swipe left/right anywhere on the content to move to the next/previous tab —
+  // the same destinations as tapping the tab bar, just reachable by gesture too.
+  // The panel visually follows your finger in real time: once a drag is
+  // confirmed horizontal, the incoming panel is pulled in from off-screen at a
+  // 1:1 ratio with the touch, then either finishes the trip or snaps back on
+  // release, depending on how far it got. Ignored while the settings sheet is
+  // open, or for a gesture that's more vertical than horizontal (that's just
+  // normal page scrolling, left untouched — see the activation check below).
   const tabs = [...document.querySelectorAll('.tab')];
   const panelsEl = document.getElementById('panels');
   const wrap = document.querySelector('.wrap');
