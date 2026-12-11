@@ -2,8 +2,8 @@
 
 NoterPiper is a serverless **notification engine**: a small core plus pluggable
 sources, delivered to your phone with no server, no cost, and no dependencies. It
-ships with five plugins today — **prayer reminders**, an optional **Habitica nightly
-nudge**, **Ramadan** extras, generic **date reminders**, and an opt-in **gym** nudge —
+ships with five plugins today — **prayer reminders**, optional **Habitica nudges**,
+**Ramadan** extras, generic **date reminders**, and an opt-in **gym** nudge —
 and new ones drop in
 without touching the core: a plugin is **auto-discovered**, never registered by hand
 (see [PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md), the single source of truth for how to

@@ -28,7 +28,7 @@ def _creds() -> tuple[str, str]:
 
 
 def configured() -> bool:
-    """True if Habitica credentials are available (the nightly nudge is optional)."""
+    """True if Habitica credentials are available (the Habitica nudges are optional)."""
     try:
         _creds()
         return True

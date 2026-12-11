@@ -71,7 +71,7 @@ The engine is now live. It just won't say anything until you turn on a plugin �
 > a schedule of their own — open `.github/workflows/notify.yml` or `ramadan.yml` and
 > you'll see only `workflow_dispatch`, no `cron`. Those files are just the phone page's
 > manual "send now" test buttons. The *scheduled* version of every plugin — including
-> Habitica's nightly nudge and Ramadan's suhoor/iftar reminders — rides the one engine
+> Habitica's nudges and Ramadan's suhoor/iftar reminders — rides the one engine
 > run you just wired up above.
 
 ---
@@ -82,7 +82,7 @@ Each plugin has its own short, self-contained setup:
 
 - 🕌 **Prayer reminders** → **[plugins/prayer](src/noterpiper/plugins/prayer/README.md)**
   (your city, method, and timings)
-- 🌙 **Habitica nightly nudge** *(optional)* → **[plugins/habitica](src/noterpiper/plugins/habitica/README.md)**
+- 🌙 **Habitica nudges** *(optional)* → **[plugins/habitica](src/noterpiper/plugins/habitica/README.md)**
   (two API-token secrets + the nudge time)
 
 Want a new kind of reminder (gym, water, …)? See **[PLUGINS](PLUGINS.md)** — it's one small file.

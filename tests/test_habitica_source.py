@@ -1,4 +1,4 @@
-"""HabiticaSource — the tag-driven nightly nudge.
+"""HabiticaSource — the tag-driven Habitica nudges.
 
 Same gating as before (configured + enabled + at the set time), but categorisation is
 now by the user's tags, reading only Habitica's structured fields — never a title's

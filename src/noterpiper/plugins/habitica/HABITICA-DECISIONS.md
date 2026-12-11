@@ -1,6 +1,6 @@
-# Design decisions — the Habitica nudge
+# Design decisions — Habitica nudges
 
-Why the nightly nudge behaves the way it does. Each entry is a deliberate choice, often
+Why the Habitica nudges behave the way they do. Each entry is a deliberate choice, often
 with an alternative that was considered and rejected — so a future change is a decision,
 not an accident. (Project-wide choices live in the top-level [DECISIONS](../../../../DECISIONS.md).)
 
