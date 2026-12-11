@@ -179,7 +179,10 @@ export function parseWhitelist(text) {
 // (a `nudge` section, top-level `reminders`) so an un-migrated file still loads.
 // `extSchema` is the generated plugins.schema.json minus the custom-card plugins; each of
 // its plugins gets a generic slice in `ext` (its schema defaults overlaid by config[id]).
-export function fromConfig(o = {}, extSchema = {}) {
+// `customCardIds` (plugins.json's custom_cards.json keys) get a slice too, with no schema
+// defaults to overlay — without this, a custom card's saved value would revert to its
+// fallback the moment the page reloads or repaints after a save.
+export function fromConfig(o = {}, extSchema = {}, customCardIds = []) {
   const sec = (k) => (o && typeof o[k] === 'object' && o[k]) || {};
   const nudge = { ...sec('nudge'), ...sec('habitica') }; // 'habitica' (new) wins over legacy 'nudge'
   const sub = (k) => (nudge[k] && typeof nudge[k] === 'object' && nudge[k]) || {};
@@ -189,8 +192,8 @@ export function fromConfig(o = {}, extSchema = {}) {
   const ram = sec('ramadan');
   const _lead = (v, d) => (Number.isFinite(+v) && +v >= 0 ? +v : d);
   const ext = {};
-  for (const id of Object.keys(extSchema)) {
-    ext[id] = { ...(extSchema[id].defaults || {}), ...sec(id) }; // defaults ← saved config[id]
+  for (const id of new Set([...Object.keys(extSchema), ...customCardIds])) {
+    ext[id] = { ...(extSchema[id]?.defaults || {}), ...sec(id) }; // defaults ← saved config[id]
   }
   return {
     city: o.city ?? '',

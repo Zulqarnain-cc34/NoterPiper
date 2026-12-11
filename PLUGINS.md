@@ -28,6 +28,7 @@ with a `noterpiper.plugins` entry point) — there is no list to edit.
 | Source | **habitica** | Optional evening nudge + morning brief & weekly digest | [readme](src/noterpiper/plugins/habitica/README.md) |
 | Source | **ramadan** | Suhoor/iftar extras during Ramadan | [readme](src/noterpiper/plugins/ramadan/README.md) |
 | Source | **dates** | Generic reminders for any date you list (birthdays, etc.) — reference plugin for the config-schema UI | [readme](src/noterpiper/plugins/dates/README.md) |
+| Source | **gym** | One daily nudge at a time you set — off by default; reference plugin for the custom-card UI | [readme](src/noterpiper/plugins/gym/README.md) |
 | Channel | **ntfy** | Push to an ntfy topic (dedups via its cache) | [readme](src/noterpiper/channels/README.md) |
 | Channel | **webhook** | POST to any URL — Discord, Slack, Home Assistant, … | [readme](src/noterpiper/channels/README.md) |
 

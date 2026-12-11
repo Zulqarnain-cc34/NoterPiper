@@ -471,12 +471,16 @@ function readForm() {
 }
 
 // ─── Schema-driven plugin cards ───────────────────────────────────────────
-// prayer/habitica/ramadan keep their hand-built cards above; every OTHER plugin
-// that ships a `config_schema` (→ plugins.schema.json) gets a generic card here,
-// so community plugins appear on this page with zero app code. Controls bind to
-// state.ext[pluginId][key] and autosave through the same onEdit() path.
+// prayer/habitica/ramadan keep their hand-built cards above; every OTHER plugin gets
+// a generic card here with zero app code, via one of two mechanisms:
+//   • `config_schema` (→ plugins.schema.json)  — simple fields, rendered by makeControl()
+//   • a custom card (→ custom_cards.json + cards/<id>.js) — the plugin supplies its own
+//     mount(container, ctx) for UI config_schema can't express (see PLUGIN-AUTHORING.md §5.5)
+// Schema controls bind to state.ext[pluginId][key] and autosave through onEdit(); a
+// custom card gets the same binding via ctx.getConfig/setConfig.
 const CUSTOM_CARDS = ['prayer', 'habitica', 'ramadan'];
 let extSchema = {};
+let customCards = {}; // {id: {title}} — plugins with their own cards/<id>.js
 const esc = (s) =>
   String(s).replace(
     /[&<>"]/g,
@@ -487,17 +491,19 @@ const title = (id) => id.charAt(0).toUpperCase() + id.slice(1);
 async function loadExtSchema() {
   try {
     const r = await fetch('plugins.schema.json', { cache: 'no-store' });
-    if (!r.ok) {
-      extSchema = {};
-      return;
-    }
-    const all = await r.json();
+    const all = r.ok ? await r.json() : {};
     extSchema = Object.fromEntries(
       Object.entries(all).filter(([id]) => !CUSTOM_CARDS.includes(id)),
     );
   } catch {
     extSchema = {};
   } // local file:// or missing file → no ext cards, page unaffected
+  try {
+    const r = await fetch('custom_cards.json', { cache: 'no-store' });
+    customCards = r.ok ? await r.json() : {};
+  } catch {
+    customCards = {};
+  }
 }
 
 const extVal = (id, key) => state.ext?.[id]?.[key];
@@ -707,6 +713,32 @@ function renderExtCards() {
     }
     host.append(label, card);
   }
+  for (const [id, spec] of Object.entries(customCards)) mountCustomCard(host, id, spec);
+}
+
+// Mount one plugin-supplied custom card (best-effort: a broken/missing module never
+// breaks the rest of the page). ctx is the full contract a card module can rely on —
+// see PLUGIN-AUTHORING.md §5.5 before changing its shape.
+async function mountCustomCard(host, id, spec) {
+  const label = document.createElement('div');
+  label.className = 'label';
+  label.textContent = spec.title || title(id);
+  const card = document.createElement('div');
+  card.className = 'card';
+  host.append(label, card);
+  try {
+    const mod = await import(`./cards/${id}.js`);
+    mod.mount(card, {
+      getConfig: (key, fallback) => extVal(id, key) ?? fallback,
+      setConfig: (key, value) => setExt(id, key, value),
+      ghGetVar,
+      esc,
+    });
+  } catch (e) {
+    label.remove();
+    card.remove();
+    console.error(`custom card "${id}" failed to load`, e);
+  }
 }
 
 // ─── GitHub integration (Contents API + token in localStorage) ───
@@ -895,7 +927,7 @@ async function loadConfig() {
     const loaded = JSON.parse(decodeContent(d.content));
     loadedBase = loaded;
     loadedSha = d.sha; // what our state is derived from (see saveNow)
-    state = fromConfig(loaded, extSchema);
+    state = fromConfig(loaded, extSchema, Object.keys(customCards));
     if (cached) {
       // instant: paint last-known real location, reveal now
       Object.assign(state, cached);
@@ -1033,7 +1065,7 @@ async function saveNow(auto = false) {
           method: state.method,
           timezone: state.timezone,
         };
-        state = Object.assign(fromConfig(next, extSchema), loc);
+        state = Object.assign(fromConfig(next, extSchema, Object.keys(customCards)), loc);
         applyState();
         break;
       } catch (e) {

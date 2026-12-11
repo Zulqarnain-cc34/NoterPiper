@@ -123,8 +123,47 @@ python scripts/gen_plugin_schema.py      # writes docs/plugins.schema.json
 A CI drift-guard fails if you forget this step. For a **pip-installed** plugin the schema
 must be regenerated with your plugin importable, so your repo that hosts the config page
 runs the generator with its `plugins-requirements.txt` installed (see §10). The three
-built-in cards (prayer, habitica, ramadan) are hand-built and deliberately **not**
-auto-generated. Worked example: [`plugins/dates`](src/noterpiper/plugins/dates/).
+original built-in cards (prayer, habitica, ramadan) predate this mechanism and are still
+hand-built in `docs/page.js`, rather than migrated onto it — tracked as follow-up work, not
+a pattern to copy. Worked example: [`plugins/dates`](src/noterpiper/plugins/dates/).
+
+### §5.5 A custom card — when `config_schema` isn't enough
+
+`config_schema` covers plain fields. If your plugin needs real UI — a live chart, a
+drag-to-reorder list, anything reading a published repo Variable — ship your own card
+instead: drop a `docs_card/card.js` next to your plugin's `__init__.py`:
+
+```
+src/noterpiper/plugins/<your_id>/
+  __init__.py
+  docs_card/
+    card.js     # an ES module exporting mount(container, ctx)
+```
+
+```js
+export function mount(container, ctx) {
+  // container: an empty <div>, already placed on the config page — render into it.
+  // ctx.getConfig(key, fallback) / ctx.setConfig(key, value): bound to your plugin's
+  //   config slice, autosaving through the same path as a config_schema control.
+  // ctx.ghGetVar(name): read-only access to a published repo Variable.
+  // ctx.esc(str): the page's own HTML-escaping helper.
+}
+```
+
+No `config_schema` needed alongside it — a custom card replaces it, not adds to it. An
+optional `card_title` class attribute sets the card's heading (defaults to
+`id.capitalize()`). Then regenerate, same idea as the schema:
+
+```bash
+python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js
+```
+
+A CI drift-guard fails if you forget this step too. Worked example:
+[`plugins/gym`](src/noterpiper/plugins/gym/) — a complete, if small, real plugin built
+specifically to prove this mechanism end to end (generator → manifest → dynamic
+`import()` → mount → save/reload round-trip), covered by both a Python unit test
+([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
+([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)).
 
 Talking to an external API? Keep it **read-only**, keep credentials in **secrets / `.env`**
 (never printed or logged), and **respect the service's rate limits** (cache, back off on

@@ -1,11 +1,12 @@
-name: Regenerate plugin config schema
+name: Regenerate plugin config UI
 
-# Rebuilds docs/plugins.schema.json from the installed plugins, so a pip-installed
-# third-party plugin's controls appear on the phone config page without hand-editing.
+# Rebuilds docs/plugins.schema.json and docs/custom_cards.json + docs/cards/ from the
+# installed plugins, so a pip-installed third-party plugin's controls (whether a
+# config_schema or a custom card) appear on the phone config page without hand-editing.
 #
 # In-repo plugins are covered by the CI drift-guard (you regenerate locally and commit).
 # This workflow closes the loop for *pip-installed* plugins, which aren't importable at
-# dev time: it installs plugins-requirements.txt, runs the generator, and commits the
+# dev time: it installs plugins-requirements.txt, runs both generators, and commits the
 # result. Run it after you add or remove a plugin in plugins-requirements.txt.
 
 on:
@@ -15,7 +16,7 @@ on:
       - plugins-requirements.txt      # regenerate automatically when the plugin list changes
 
 permissions:
-  contents: write                     # needs to commit the regenerated schema back
+  contents: write                     # needs to commit the regenerated output back
 
 jobs:
   regenerate:
@@ -25,17 +26,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      # Make the pip-installed plugins importable so the generator sees their config_schema.
+      # Make the pip-installed plugins importable so the generators see their config_schema
+      # / docs_card/card.js.
       - run: '[ -f plugins-requirements.txt ] && pip install -r plugins-requirements.txt || echo "no third-party plugins"'
       - run: python scripts/gen_plugin_schema.py
-      - name: Commit the schema if it changed
+      - run: python scripts/gen_custom_cards.py
+      - name: Commit the output if it changed
         run: |
-          if git diff --quiet docs/plugins.schema.json; then
-            echo "schema already up to date"
+          if git diff --quiet docs/plugins.schema.json docs/custom_cards.json docs/cards/; then
+            echo "already up to date"
           else
             git config user.name  "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add docs/plugins.schema.json
-            git commit -m "Regenerate plugins.schema.json from installed plugins"
+            git add docs/plugins.schema.json docs/custom_cards.json docs/cards/
+            git commit -m "Regenerate plugin config UI from installed plugins"
             git push
           fi
