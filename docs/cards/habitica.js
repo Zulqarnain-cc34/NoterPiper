@@ -37,6 +37,18 @@ function parseWhitelist(text) {
 }
 
 export function mount(container, ctx) {
+  // mount() reruns on every applyState() repaint (including right after an autosave
+  // completes), unconditionally rebuilding innerHTML — without this, typing into the
+  // whitelist input past the 1200ms autosave debounce would get the field wiped (value
+  // reformatted, cursor and focus lost) mid-sentence. Capture it before the rebuild and
+  // restore it after, same idea as the old hand-wired page's
+  // `if (document.activeElement !== g('nudgeWhitelist'))` guard.
+  const active = document.activeElement;
+  const focusedWhitelist =
+    active && container.contains(active) && active.classList.contains('h-whitelist')
+      ? { value: active.value, start: active.selectionStart, end: active.selectionEnd }
+      : null;
+
   container.innerHTML =
     '<div class="row"><span class="rname">Time<span class="hint">end-of-day check</span></span><span class="spacer"></span>' +
     `<select class="timesel h-time">${slots(18, 23)}</select></div>` +
@@ -126,6 +138,14 @@ export function mount(container, ctx) {
   whitelist.oninput = () => {
     ctx.setConfig('tag_whitelist', parseWhitelist(whitelist.value));
   };
+  if (focusedWhitelist) {
+    // Restore the in-progress (possibly not-yet-comma-normalized) text verbatim, not
+    // the just-painted join(', ') of the parsed array, then put the cursor back where
+    // it was and refocus — otherwise a mid-typing remount drops the keyboard on a phone.
+    whitelist.value = focusedWhitelist.value;
+    whitelist.focus();
+    whitelist.setSelectionRange(focusedWhitelist.start, focusedWhitelist.end);
+  }
 
   // ── Morning briefing — stored as a whole sub-object ──
   const MORNING_DEFAULT = { enabled: false, time: '06:00' };

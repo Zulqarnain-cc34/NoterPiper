@@ -551,6 +551,43 @@ test('whitelist text, evening time, and streak stepper all persist', async () =>
   assert.equal(h.streak_risk, 22);
 });
 
+test('a mid-typing whitelist edit survives the autosave remount without losing focus', async () => {
+  // Regression pin: saveNow()'s success path calls applyState() → mountOwnTabCards()
+  // → mod.mount(), which rebuilds the card's innerHTML unconditionally. Without the
+  // card preserving a focused whitelist input across that rebuild, the field would get
+  // wiped — reformatted to the just-saved parsed value and losing focus/cursor — the
+  // moment the 1200ms autosave debounce fires while the user is still typing.
+  const { puts } = await stubBackend(page);
+  await openPage(page, server.origin);
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
+
+  await card.locator('.h-whitelist').fill('deen,'); // mid-sentence: trailing comma, no space yet
+  await page.waitForFunction(
+    () => document.getElementById('status').textContent === 'saved ✓',
+    null,
+    { timeout: 10_000 },
+  );
+
+  assert.equal(puts.length, 1, 'the debounced edit triggered exactly one save');
+  assert.deepEqual(
+    puts[0].config.habitica.tag_whitelist,
+    ['deen'],
+    'the parsed value still saved correctly',
+  );
+  assert.equal(
+    await card.locator('.h-whitelist').inputValue(),
+    'deen,',
+    'the in-progress text (including the trailing comma) survived the post-save remount',
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.classList.contains('h-whitelist')),
+    true,
+    'focus stayed on the whitelist input after the remount',
+  );
+});
+
 test('morning time picker persists into the morning section', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
