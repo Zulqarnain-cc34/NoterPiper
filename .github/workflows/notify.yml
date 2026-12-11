@@ -19,6 +19,12 @@ on:
   # The *scheduled* Habitica nudges are handled by the engine (prayers.yml runs every
   # plugin on its ~2-min trigger). This workflow is just the manual button.
 
+# Least privilege: this job never touches GITHUB_TOKEN — all its real work (Habitica,
+# ntfy/webhook) goes through its own secrets — so it only needs read access to check
+# out the code.
+permissions:
+  contents: read
+
 jobs:
   notify:
     runs-on: ubuntu-latest
