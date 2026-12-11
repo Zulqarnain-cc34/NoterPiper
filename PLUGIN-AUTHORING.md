@@ -166,7 +166,33 @@ plugin is substantial enough to deserve its own section rather than sharing one 
 everything else; optionally pair it with `color` (a CSS color) and `labelIcon` (a second,
 white-filled SVG) to get the same colored-circle label icon the built-in tabs use. All of
 a card's identity (title/ownTab/icon/color/labelIcon) lives in the JS module itself —
-nothing to declare on the Python `Source` class. Then regenerate, same idea as the schema:
+nothing to declare on the Python `Source` class.
+
+An `ownTab` card has one timing rule worth understanding, not just trusting: its tab and
+panel are built by JavaScript *after* the page loads, but the tab bar's swipe-left/right
+gesture only ever looks at whichever `.tab` elements existed the one time it started up.
+So the page deliberately waits for every `ownTab` card to be injected into the page
+*before* that swipe code runs its one-time setup — get this order wrong (e.g. by reading
+`.tab` elements too early) and swiping would silently skip your new tab.
+
+```mermaid
+sequenceDiagram
+    participant Page as page.js (page load)
+    participant Manifest as custom_cards.json
+    participant Card as your card.js
+    participant DOM as Tab bar + panels
+    participant Swipe as Swipe/tab-restore setup
+
+    Page->>Manifest: fetch the list of plugin ids with a card
+    Manifest-->>Page: ["gym", "ramadan", ...]
+    Page->>Card: import() each one
+    Card-->>Page: title, ownTab, icon, mount()
+    Page->>DOM: inject a <button class="tab"> + <div class="panel"><br/>for every ownTab:true card
+    Note over Page,Swipe: only now does setup run —<br/>your tab is already in the DOM
+    Page->>Swipe: run one-time setup (reads every .tab currently in the DOM)
+```
+
+Then regenerate, same idea as the schema:
 
 ```bash
 python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js
