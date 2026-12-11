@@ -155,7 +155,9 @@ async function checkCity() {
 // The Ramadan toggle stays armed year-round; this label shows whether it's firing now.
 let hijriMonth = null;
 function updateRamHint() {
-  const el = document.getElementById('ramHint');
+  // The ramadan panel is injected and re-mounted by the custom-card system (see
+  // injectOwnTabCards/mountOwnTabCards) — query fresh each time, never cache the element.
+  const el = document.querySelector('#panel-ramadan .ram-hint');
   if (!el) return;
   el.textContent =
     hijriMonth === 9
@@ -385,11 +387,7 @@ function bind() {
     state.weeklyTime = g('weeklyTime').value;
     onEdit();
   };
-  wireToggle('ramEnabled', 'ramadanEnabled', updateRamOpts);
   wireStepper('streakStepper', 'streakVal', 'nudgeStreakRisk', 1, 60);
-  wireStepper('suhoorStepper', 'suhoorVal', 'ramadanSuhoorLead', 0, 120);
-  wireStepper('iftarStepper', 'iftarVal', 'ramadanIftarLead', 0, 120);
-  g('ramTest').onclick = () => dispatchWorkflow('ramadan.yml', null, 'ramTest');
   g('city').oninput = () => {
     resolved = null;
     userTouched = true;
@@ -471,8 +469,9 @@ function readForm() {
 }
 
 // ─── Schema-driven plugin cards ───────────────────────────────────────────
-// prayer/habitica/ramadan keep their hand-built cards above; every OTHER plugin gets
-// a generic card here with zero app code, via one of two mechanisms:
+// prayer/habitica keep their hand-built cards above (ramadan migrated onto the
+// custom-card mechanism below); every OTHER plugin gets a generic card here with zero
+// app code, via one of two mechanisms:
 //   • `config_schema` (→ plugins.schema.json)  — simple fields, rendered by makeControl()
 //   • a custom card (→ custom_cards.json + cards/<id>.js) — the plugin supplies its own
 //     mount(container, ctx) for UI config_schema can't express (see PLUGIN-AUTHORING.md §5.5).
@@ -480,7 +479,7 @@ function readForm() {
 //     the generic "extras" area — see injectOwnTabCards() below.
 // Schema controls bind to state.ext[pluginId][key] and autosave through onEdit(); a
 // custom card gets the same binding via ctx.getConfig/setConfig.
-const CUSTOM_CARDS = ['prayer', 'habitica', 'ramadan'];
+const CUSTOM_CARDS = ['prayer', 'habitica'];
 let extSchema = {};
 let customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
 const DEFAULT_CARD_ICON =
@@ -508,6 +507,8 @@ async function loadExtSchema() {
 // Fetch the custom-card manifest and import every module exactly once, caching each
 // one's exports. Resolved before anything that needs it (the tab bar, the config
 // round-trip) — see `customCardsReady` below, the single shared promise both wait on.
+let customCardOrder = []; // the manifest's own order — object key order isn't reliable
+// here since these imports resolve concurrently, not in `ids` order.
 async function loadCustomCardModules() {
   let ids = [];
   try {
@@ -516,6 +517,7 @@ async function loadCustomCardModules() {
   } catch {
     ids = [];
   }
+  customCardOrder = ids;
   await Promise.all(
     ids.map(async (id) => {
       try {
@@ -524,6 +526,8 @@ async function loadCustomCardModules() {
           title: mod.title || title(id),
           ownTab: Boolean(mod.ownTab),
           icon: mod.icon || DEFAULT_CARD_ICON,
+          color: mod.color || null,
+          labelIcon: mod.labelIcon || null,
           mount: mod.mount,
         };
       } catch (e) {
@@ -541,7 +545,9 @@ const customCardsReady = loadCustomCardModules(); // kicks off immediately; awai
 function injectOwnTabCards() {
   const tabbar = document.getElementById('tabbar');
   const panels = document.getElementById('panels');
-  for (const [id, mod] of Object.entries(customCardModules)) {
+  for (const id of customCardOrder) {
+    const mod = customCardModules[id];
+    if (!mod) continue;
     if (!mod.ownTab || document.getElementById(`tab-${id}`)) continue;
     const btn = document.createElement('button');
     btn.className = 'tab';
@@ -550,12 +556,22 @@ function injectOwnTabCards() {
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-selected', 'false');
     btn.innerHTML = `${mod.icon}<span>${esc(mod.title)}</span>`;
-    tabbar.appendChild(btn);
     const panel = document.createElement('div');
     panel.className = 'panel';
     panel.id = `panel-${id}`;
-    panel.innerHTML = `<div class="label">${esc(mod.title)}</div><div class="card"></div>`;
-    panels.appendChild(panel);
+    // A plugin can request the same colored-circle label icon the built-in tabs use
+    // (color + labelIcon) instead of plain text — purely cosmetic, both optional.
+    const labelIcon = mod.color
+      ? `<span class="sicon" style="background:${mod.color}">${mod.labelIcon || mod.icon}</span>`
+      : '';
+    panel.innerHTML = `<div class="label">${labelIcon}${esc(mod.title)}</div><div class="card"></div>`;
+    // Insert before the Dates tab/panel (the last static one) rather than appending at
+    // the very end, so a migrated card (e.g. ramadan) lands back where it always was
+    // instead of jumping after every other tab.
+    const datesTab = document.getElementById('tab-dates');
+    const datesPanel = document.getElementById('panel-dates');
+    tabbar.insertBefore(btn, datesTab || null);
+    panels.insertBefore(panel, datesPanel || null);
   }
 }
 
@@ -766,7 +782,9 @@ function renderExtCards() {
     }
     host.append(label, card);
   }
-  for (const [id, mod] of Object.entries(customCardModules)) {
+  for (const id of customCardOrder) {
+    const mod = customCardModules[id];
+    if (!mod) continue;
     if (mod.ownTab) continue; // has its own tab/panel — mounted by mountOwnTabCards()
     const label = document.createElement('div');
     label.className = 'label';
@@ -782,7 +800,9 @@ function renderExtCards() {
 // Mount every ownTab custom card into the panel injectOwnTabCards() already built —
 // called every repaint, same as the shared-area cards, so live config is reflected.
 function mountOwnTabCards() {
-  for (const [id, mod] of Object.entries(customCardModules)) {
+  for (const id of customCardOrder) {
+    const mod = customCardModules[id];
+    if (!mod) continue;
     if (!mod.ownTab) continue;
     const card = document.querySelector(`#panel-${id} .card`);
     if (card) mountCustomCard(card, id, mod);
@@ -799,6 +819,7 @@ function mountCustomCard(container, id, mod) {
       setConfig: (key, value) => setExt(id, key, value),
       ghGetVar,
       esc,
+      dispatchWorkflow,
     });
   } catch (e) {
     container.innerHTML = '';
@@ -933,11 +954,7 @@ function applyState() {
   setSel('weeklyDay', state.weeklyDay);
   setSel('weeklyTime', state.weeklyTime);
   updateMorningWeeklyRows();
-  g('ramEnabled').classList.toggle('off', !state.ramadanEnabled);
-  g('suhoorVal').textContent = state.ramadanSuhoorLead;
-  g('iftarVal').textContent = state.ramadanIftarLead;
   updateNudgeOpts();
-  updateRamOpts();
   renderExtCards();
   syncGear();
 }
@@ -993,7 +1010,7 @@ async function loadConfig() {
     const loaded = JSON.parse(decodeContent(d.content));
     loadedBase = loaded;
     loadedSha = d.sha; // what our state is derived from (see saveNow)
-    state = fromConfig(loaded, extSchema, Object.keys(customCardModules));
+    state = fromConfig(loaded, extSchema, customCardOrder);
     if (cached) {
       // instant: paint last-known real location, reveal now
       Object.assign(state, cached);
@@ -1131,7 +1148,7 @@ async function saveNow(auto = false) {
           method: state.method,
           timezone: state.timezone,
         };
-        state = Object.assign(fromConfig(next, extSchema, Object.keys(customCardModules)), loc);
+        state = Object.assign(fromConfig(next, extSchema, customCardOrder), loc);
         applyState();
         break;
       } catch (e) {
@@ -1162,14 +1179,14 @@ async function saveNow(auto = false) {
 // One trigger behind every "send/test now" button: dispatch a workflow on main,
 // keeping the button disabled while the request is in flight. The nudge buttons pass
 // `kind` (evening/morning/weekly); the ramadan test passes no inputs.
-async function dispatchWorkflow(file, inputs, btnId) {
+async function dispatchWorkflow(file, inputs, btn) {
   if (!token()) {
     openSettings();
     document.getElementById('connect').open = true;
     toast('Add your GitHub token first', true);
     return;
   }
-  const b = document.getElementById(btnId);
+  const b = typeof btn === 'string' ? document.getElementById(btn) : btn;
   b.disabled = true;
   try {
     const r = await fetch(`${API()}/actions/workflows/${file}/dispatches`, {
@@ -1194,10 +1211,6 @@ function updateMorningWeeklyRows() {
   document.getElementById('weeklyDayRow').style.display = state.weeklyEnabled ? '' : 'none';
   document.getElementById('weeklyTimeRow').style.display = state.weeklyEnabled ? '' : 'none';
 }
-function updateRamOpts() {
-  document.getElementById('ramOpts').style.display = state.ramadanEnabled ? 'block' : 'none';
-}
-
 // ─── Settings sheet: location + connection, opened from the ⚙ in the app bar ───
 function openSettings() {
   document.getElementById('settingsSheet').classList.add('open');
