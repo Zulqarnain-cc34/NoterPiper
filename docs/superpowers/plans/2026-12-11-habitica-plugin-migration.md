@@ -116,10 +116,12 @@ test('fromConfig/toConfig round-trip habitica entirely through the generic ext s
 });
 
 test('toConfig drops the legacy nudge section and never resurrects it from habitica', () => {
+  // No customCardIds passed here on purpose: this pins the no-ext-slice-at-all case
+  // (habitica unknown to fromConfig), distinct from the ext-round-trip test above.
   const legacy = { nudge: { time: '21:30', enabled: true } };
-  const back = toConfig(fromConfig(legacy, {}, ['habitica']), legacy);
+  const back = toConfig(fromConfig(legacy), legacy);
   assert.equal(back.nudge, undefined);
-  assert.equal(back.habitica, undefined); // nothing in ext.habitica → nothing written
+  assert.equal(back.habitica, undefined); // ext stays {} → nothing written
 });
 ```
 
