@@ -189,8 +189,6 @@ export function fromConfig(o = {}, extSchema = {}, customCardIds = []) {
   const morning = sub('morning');
   const weekly = sub('weekly');
   const prayer = sec('prayer');
-  const ram = sec('ramadan');
-  const _lead = (v, d) => (Number.isFinite(+v) && +v >= 0 ? +v : d);
   const ext = {};
   for (const id of new Set([...Object.keys(extSchema), ...customCardIds])) {
     ext[id] = { ...(extSchema[id]?.defaults || {}), ...sec(id) }; // defaults ← saved config[id]
@@ -219,9 +217,6 @@ export function fromConfig(o = {}, extSchema = {}, customCardIds = []) {
     weeklyEnabled: weekly.enabled === true,
     weeklyDay: weekly.day ?? 'Sunday',
     weeklyTime: weekly.time ?? '19:00',
-    ramadanEnabled: ram.enabled !== false, // default on; silent outside Ramadan anyway
-    ramadanSuhoorLead: _lead(ram.suhoor_lead, 45),
-    ramadanIftarLead: _lead(ram.iftar_lead, 0),
     ext,
   };
 }
@@ -257,15 +252,9 @@ export function toConfig(s, base = {}) {
         time: s.weeklyTime,
       },
     },
-    ramadan: {
-      ...(base.ramadan || {}),
-      enabled: Boolean(s.ramadanEnabled),
-      suhoor_lead: Number(s.ramadanSuhoorLead),
-      iftar_lead: Number(s.ramadanIftarLead),
-    },
   };
   for (const [id, vals] of Object.entries(s.ext || {})) {
-    // schema-driven plugins
+    // schema-driven and custom-card plugins (ramadan included — see fromConfig)
     next[id] = { ...(base[id] || {}), ...vals };
   }
   delete next.nudge; // migrate away from the legacy section…

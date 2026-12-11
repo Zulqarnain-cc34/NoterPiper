@@ -122,10 +122,12 @@ python scripts/gen_plugin_schema.py      # writes docs/plugins.schema.json
 
 A CI drift-guard fails if you forget this step. For a **pip-installed** plugin the schema
 must be regenerated with your plugin importable, so your repo that hosts the config page
-runs the generator with its `plugins-requirements.txt` installed (see §10). The three
-original built-in cards (prayer, habitica, ramadan) predate this mechanism and are still
-hand-built in `docs/page.js`, rather than migrated onto it — tracked as follow-up work, not
-a pattern to copy. Worked example: [`plugins/dates`](src/noterpiper/plugins/dates/).
+runs the generator with its `plugins-requirements.txt` installed (see §10). Two of the
+original built-in cards (prayer, habitica) predate both this mechanism and the custom-card
+one below, and are still hand-built in `docs/page.js` — tracked as follow-up work, not a
+pattern to copy (`ramadan` was migrated onto the custom-card mechanism, §5.5, as the first
+of the three; see [`plugins/ramadan`](src/noterpiper/plugins/ramadan/) for that worked
+example). Worked example for `config_schema` itself: [`plugins/dates`](src/noterpiper/plugins/dates/).
 
 ### §5.5 A custom card — when `config_schema` isn't enough
 
@@ -151,6 +153,8 @@ export function mount(container, ctx) {
   // ctx.getConfig(key, fallback) / ctx.setConfig(key, value): bound to your plugin's
   //   config slice, autosaving through the same path as a config_schema control.
   // ctx.ghGetVar(name): read-only access to a published repo Variable.
+  // ctx.dispatchWorkflow(file, inputs, btn): dispatch a GitHub Actions workflow (e.g. a
+  //   "send now" / "test" button), disabling `btn` while in flight.
   // ctx.esc(str): the page's own HTML-escaping helper.
 }
 ```
@@ -159,20 +163,24 @@ No `config_schema` needed alongside it — a custom card replaces it, not adds t
 default it renders inside the shared "extras" area, next to any other custom/schema
 cards. Set `ownTab = true` for a real tab-bar entry + panel instead — useful when your
 plugin is substantial enough to deserve its own section rather than sharing one with
-everything else. All of a card's identity (title/ownTab/icon) lives in the JS module
-itself — nothing to declare on the Python `Source` class. Then regenerate, same idea as
-the schema:
+everything else; optionally pair it with `color` (a CSS color) and `labelIcon` (a second,
+white-filled SVG) to get the same colored-circle label icon the built-in tabs use. All of
+a card's identity (title/ownTab/icon/color/labelIcon) lives in the JS module itself —
+nothing to declare on the Python `Source` class. Then regenerate, same idea as the schema:
 
 ```bash
 python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js
 ```
 
-A CI drift-guard fails if you forget this step too. Worked example:
-[`plugins/gym`](src/noterpiper/plugins/gym/) — a complete, if small, real plugin built
-specifically to prove this mechanism end to end (generator → manifest → dynamic
-`import()` → mount → save/reload round-trip), covered by both a Python unit test
+A CI drift-guard fails if you forget this step too. Worked examples:
+[`plugins/gym`](src/noterpiper/plugins/gym/) — a small plugin built specifically to prove
+the mechanism end to end (generator → manifest → dynamic `import()` → mount →
+save/reload round-trip), covered by both a Python unit test
 ([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
-([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)).
+([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)); and
+[`plugins/ramadan`](src/noterpiper/plugins/ramadan/) — a real, pre-existing hand-built
+card migrated onto `ownTab` with no UX change, the template to follow for `prayer` and
+`habitica` next.
 
 Talking to an external API? Keep it **read-only**, keep credentials in **secrets / `.env`**
 (never printed or logged), and **respect the service's rate limits** (cache, back off on

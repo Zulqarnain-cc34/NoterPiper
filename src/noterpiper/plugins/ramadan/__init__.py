@@ -61,8 +61,8 @@ class RamadanSource:
         "iftar_lead": IFTAR_LEAD,
         "window": WINDOW_MIN,
     }
-    # No config_schema: the config page hand-builds this card (docs/index.html), so the
-    # generator must not auto-emit competing controls. See PLUGIN-AUTHORING "config UI".
+    # No config_schema: this plugin ships its own docs_card/card.js with a dedicated
+    # tab (ownTab) instead — see PLUGIN-AUTHORING.md §5.5.
 
     def check(self, now: datetime, config: dict) -> list[Notification]:
         forced = bool(config.get("force"))  # config page's 'send now' test

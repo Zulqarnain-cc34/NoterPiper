@@ -153,13 +153,13 @@ test('the tab bar shows exactly one panel at a time, Prayers by default', async 
   assert.deepEqual(await panelState(), [
     ['panel-prayers', true],
     ['panel-nudge', false],
+    ['panel-gym', false],
     ['panel-ramadan', false],
     ['panel-dates', false],
-    ['panel-gym', false],
   ]);
   assert.equal(await activeTabId(), 'tab-prayers');
 
-  for (const name of ['nudge', 'ramadan', 'dates', 'gym', 'prayers']) {
+  for (const name of ['nudge', 'gym', 'ramadan', 'dates', 'prayers']) {
     await goToTab(name);
     const state = await panelState();
     assert.equal(state.filter(([, active]) => active).length, 1, 'exactly one panel active');
@@ -185,13 +185,14 @@ const swipe = (dx) =>
 test('swiping left/right on the content moves to the next/previous tab', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
+  await page.waitForSelector('#tab-gym', { timeout: 10_000 });
   const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
 
   assert.equal(await activeTabId(), 'tab-prayers');
   await swipe(-100); // swipe left → next tab
   assert.equal(await activeTabId(), 'tab-nudge');
   await swipe(-100);
-  assert.equal(await activeTabId(), 'tab-ramadan');
+  assert.equal(await activeTabId(), 'tab-gym');
   await swipe(100); // swipe right → previous tab
   assert.equal(await activeTabId(), 'tab-nudge');
   await swipe(-30); // under the 60px threshold — must not move
@@ -680,7 +681,7 @@ test('a plugin-supplied custom card (gym) mounts, renders, and its edits persist
 
 test('a custom card repaints a previously-saved value instead of its fallback', async () => {
   // fromConfig() only rehydrates state.ext for schema-driven plugins unless told about
-  // custom-card ids too — this pins that wiring (page.js passes Object.keys(customCardModules)).
+  // custom-card ids too — this pins that wiring (page.js passes customCardOrder).
   // Without it, a custom card's saved value would revert to its default on every load/repaint.
   const config = { ...fixtureConfig(), gym: { enabled: true, time: '07:15' } };
   await stubBackend(page, { config });
@@ -697,4 +698,55 @@ test('a custom card repaints a previously-saved value instead of its fallback', 
     'gym paints as on from the saved config',
   );
   assert.equal(await gymCard.locator('input[type=time]').inputValue(), '07:15');
+});
+
+test('ramadan (migrated onto a dedicated ownTab card) edits persist under config.ramadan', async () => {
+  // Proves the migration off the hand-wired panel: toggling + stepping now flow through
+  // ctx.getConfig/setConfig (state.ext.ramadan), and toConfig()'s generic ext loop must
+  // still land them at the same config.ramadan.{enabled,suhoor_lead,iftar_lead} shape
+  // the Python RamadanSource reads — not some new nested shape under `ext`.
+  const { puts } = await stubBackend(page);
+  await openPage(page, server.origin);
+  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
+  await goToTab('ramadan');
+
+  const card = page.locator('#panel-ramadan .card');
+  const toggle = card.locator('.toggle');
+  await toggle.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(
+    await page.evaluate((el) => el.classList.contains('off'), await toggle.elementHandle()),
+    false,
+    'ramadan starts on (fixtureConfig default)',
+  );
+  const [suhoorStepper, iftarStepper] = await card.locator('.stepper').all();
+  await suhoorStepper.locator('button[data-step="5"]').click();
+  await iftarStepper.locator('button[data-step="5"]').click();
+  await page.waitForFunction(
+    () => document.getElementById('status').textContent === 'saved ✓',
+    null,
+    { timeout: 10_000 },
+  );
+
+  assert.deepEqual(puts.at(-1).config.ramadan, {
+    enabled: true,
+    suhoor_lead: 50,
+    iftar_lead: 5,
+  });
+});
+
+test('the ramadan hint reflects whether Ramadan is active now, once the location resolves', async () => {
+  // updateRamHint() targets the dynamically-injected card's .ram-hint element — pins
+  // that it still finds it after the ownTab migration (was a static #ramHint id before).
+  const config = { ...fixtureConfig(), city: 'Makkah', country: 'Saudi Arabia' };
+  await stubBackend(page, { config });
+  await openPage(page, server.origin);
+  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
+  await goToTab('ramadan');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#panel-ramadan .ram-hint')?.textContent !==
+      'reminders — only during Ramadan',
+    null,
+    { timeout: 10_000 },
+  );
 });
