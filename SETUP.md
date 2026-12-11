@@ -2,6 +2,9 @@
 
 About 10 minutes, once. Then it runs itself.
 
+*(Already set up and just want to check what a token was for? Jump to the
+[quick reference table](#quick-reference--every-tokensecret-in-one-place) at the bottom.)*
+
 This sets up the **engine** — a way to reach your phone (a channel) and the trigger
 that runs it. Once that's live, you **turn on the reminders you want** (the plugins) —
 each has its own short setup. You never touch the engine again.
@@ -101,3 +104,25 @@ A small page lets you change your settings from your phone instead of GitHub's f
    stays off the public file, but the app still shows and edits it.)
 4. **Install** — open the Pages URL on your phone → **⚙ Connect to GitHub** → paste the
    token → Save. Then your browser's menu → **Add to Home Screen**.
+
+---
+
+## Quick reference · every token/secret, in one place
+
+You'll meet these one at a time as you work through each plugin's own setup — this
+table is just here so that when you hit the *next* one, you can tell at a glance
+whether it's a brand-new thing to make or something you already have. **None of them
+can be reused for another row** — each is its own token with its own scope.
+
+| Name | What it's for | Where it lives | Required? |
+|---|---|---|---|
+| `NTFY_TOPIC` (or your webhook secret) | How a notification reaches you | GitHub secret | Yes — pick one channel |
+| cron-job.org's own PAT | Lets cron-job.org press the engine's "run" button every ~2 min | **Not** a GitHub secret — pasted only into cron-job.org's own request header (§2 above) | Yes, once |
+| `HABITICA_API_TOKEN` + `HABITICA_USER_ID` | Reads your Habitica tasks/stats | GitHub secrets | Only if using the Habitica plugin |
+| `VARIABLES_TOKEN` | Lets the engine publish your streak/attendance summary so the phone page can show it | GitHub secret | Only if you want the phone page's streak badge or attendance card |
+| The phone page's own token | Lets *the page itself* read/save `config.json`, trigger "send now" buttons, and read those summaries | **Not** a GitHub secret — pasted into the page's ⚙ Connect-to-GitHub dialog, stored only in your browser | Only if using the phone page |
+| `GIST_TOKEN` + `GIST_ID` | Archives completed Habitica to-dos to a private Gist before Habitica auto-deletes them | GitHub secrets | Only if using that one optional feature — see [HABITICA-TODO-ARCHIVE.md](src/noterpiper/plugins/habitica/HABITICA-TODO-ARCHIVE.md) |
+
+The two "not a GitHub secret" rows are the ones people most often mix up with each
+other or with a `gh secret set` one — if a step asks you to *paste* a token somewhere
+other than GitHub's Secrets page, that's one of these two.

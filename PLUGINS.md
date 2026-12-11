@@ -11,11 +11,13 @@ a new reminder type or a new delivery method **without touching the engine**. So
 are **auto-discovered** (dropped into `src/noterpiper/plugins/`, or `pip install`ed
 with a `noterpiper.plugins` entry point) — there is no list to edit.
 
-```
-   SOURCES (plugins)          THE ENGINE                 CHANNELS           Your phone /
-   decide WHAT to send   →    ask each source       →    deliver it    →    Discord / email …
-   auto-discovered             "anything due now?",        • ntfy
-   (yours too)                 dedupe, fan out             • webhook
+```mermaid
+flowchart LR
+    s["Sources (plugins)<br/>decide WHAT to send<br/>auto-discovered — yours too"]
+    e["The engine<br/>asks each source<br/>'anything due now?'<br/>dedupe · fan out"]
+    c["Channels<br/>decide HOW to deliver<br/>• ntfy&nbsp;&nbsp;• webhook"]
+    p["Your phone /<br/>Discord / email …"]
+    s --> e --> c --> p
 ```
 
 ---
