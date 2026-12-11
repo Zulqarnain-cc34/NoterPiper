@@ -2,8 +2,9 @@
 
 NoterPiper is a serverless **notification engine**: a small core plus pluggable
 sources, delivered to your phone with no server, no cost, and no dependencies. It
-ships with four plugins today — **prayer reminders**, an optional **Habitica nightly
-nudge**, **Ramadan** extras, and generic **date reminders** — and new ones drop in
+ships with five plugins today — **prayer reminders**, an optional **Habitica nightly
+nudge**, **Ramadan** extras, generic **date reminders**, and an opt-in **gym** nudge —
+and new ones drop in
 without touching the core: a plugin is **auto-discovered**, never registered by hand
 (see [PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md), the single source of truth for how to
 write one).
@@ -12,7 +13,7 @@ write one).
 
 | Layer | Responsibility | Today |
 |---|---|---|
-| **Sources** (plugins) | decide *what* to notify, and *when* | `prayer`, `habitica`, `ramadan`, `dates` |
+| **Sources** (plugins) | decide *what* to notify, and *when* | `prayer`, `habitica`, `ramadan`, `dates`, `gym` |
 | **Engine** | asks each source what's due, de-dupes, routes | `engine/engine.py` |
 | **Channels** | decide *how* to deliver | `ntfy`, `webhook` |
 
@@ -110,6 +111,8 @@ with `FORCE_SOURCE=habitica`, firing just the nudge immediately.
 | `src/noterpiper/plugins/habitica/` | `HabiticaSource` (+ its README) |
 | `src/noterpiper/plugins/ramadan/` | `RamadanSource` (+ its README) |
 | `src/noterpiper/plugins/dates/` | `DatesSource` — reference plugin using the generic config-schema UI |
+| `src/noterpiper/plugins/gym/` | `GymSource` — reference plugin using a custom card (`docs_card/card.js`) |
+| `scripts/gen_custom_cards.py` | Collects every plugin's `docs_card/card.js` into `docs/custom_cards.json` + `docs/cards/` |
 | `src/noterpiper/net.py` | Resilient HTTP (retries, backoff) — the only network layer |
 | `src/noterpiper/api.py` | Read-only Habitica client (optional) |
 | `src/noterpiper/config.py` · `settings.py` | Env/`.env` access · `config.json` → typed `Settings` |
@@ -132,12 +135,13 @@ don't duplicate it here; it's kept in sync with `registry.py` and
 `gen_plugin_schema.py` directly. See also **[PLUGINS.md](PLUGINS.md)** for what ships
 today, and the plugin READMEs for worked examples.
 
-> **Known gap (being fixed):** `prayer`, `habitica`, and `ramadan` predate the
-> `config_schema` mechanism and still hand-build their phone-page card directly in
-> `docs/page.js`, bypassing the generic system a new plugin gets for free. Only
-> `dates` and the `examples/plugin_template` use the documented path today. A
-> documented extension point for a plugin-supplied **custom** card (for when the
-> generic schema genuinely isn't enough) is tracked as follow-up work, not yet shipped.
+> **Known gap (being fixed):** `prayer`, `habitica`, and `ramadan` predate both the
+> `config_schema` mechanism and the custom-card extension point, and still hand-build
+> their phone-page card directly in `docs/page.js`, bypassing the generic systems a new
+> plugin gets for free. `dates` uses `config_schema`; `gym` is the worked example for a
+> custom card (richer UI than plain fields, with zero edits to `docs/page.js` or
+> `docs/index.html` — see PLUGIN-AUTHORING.md §5.5). Migrating the three legacy cards
+> onto these mechanisms is tracked as follow-up work.
 
 ## Editing from your phone
 

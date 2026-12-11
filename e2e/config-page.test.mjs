@@ -642,3 +642,56 @@ test('a custom-domain fork overrides the target repo via the meta tag', async ()
     `API calls should target the overridden repo, saw: ${hit[0]}`,
   );
 });
+
+test('a plugin-supplied custom card (gym) mounts, renders, and its edits persist', async () => {
+  // Proves the custom-card extension point end to end: docs/custom_cards.json +
+  // docs/cards/gym.js are the real, committed files (serveDocs() serves the real
+  // docs/ dir) — no mocking of the loader mechanism itself.
+  const { puts } = await stubBackend(page);
+  await openPage(page, server.origin);
+  await goToTab('dates');
+
+  const gymCard = page.locator(
+    '#extCards >> xpath=//div[@class="label" and text()="Gym"]/following-sibling::div[1]',
+  );
+  const gymToggle = gymCard.locator('.toggle');
+  const gymTime = gymCard.locator('input[type=time]');
+  await gymToggle.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(
+    await page.evaluate((el) => el.classList.contains('off'), await gymToggle.elementHandle()),
+    true,
+    'gym starts off (its default)',
+  );
+
+  await gymToggle.click();
+  await gymTime.fill('19:30');
+  await page.waitForFunction(
+    () => document.getElementById('status').textContent === 'saved ✓',
+    null,
+    { timeout: 10_000 },
+  );
+
+  assert.deepEqual(puts.at(-1).config.gym, { enabled: true, time: '19:30' });
+});
+
+test('a custom card repaints a previously-saved value instead of its fallback', async () => {
+  // fromConfig() only rehydrates state.ext for schema-driven plugins unless told about
+  // custom-card ids too — this pins that wiring (page.js passes Object.keys(customCards)).
+  // Without it, a custom card's saved value would revert to its default on every load/repaint.
+  const config = { ...fixtureConfig(), gym: { enabled: true, time: '07:15' } };
+  await stubBackend(page, { config });
+  await openPage(page, server.origin);
+  await goToTab('dates');
+
+  const gymCard = page.locator(
+    '#extCards >> xpath=//div[@class="label" and text()="Gym"]/following-sibling::div[1]',
+  );
+  const gymToggle = gymCard.locator('.toggle');
+  await gymToggle.waitFor({ state: 'visible', timeout: 10_000 });
+  assert.equal(
+    await page.evaluate((el) => el.classList.contains('off'), await gymToggle.elementHandle()),
+    false,
+    'gym paints as on from the saved config',
+  );
+  assert.equal(await gymCard.locator('input[type=time]').inputValue(), '07:15');
+});
