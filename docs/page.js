@@ -481,7 +481,7 @@ function readForm() {
 // custom card gets the same binding via ctx.getConfig/setConfig.
 const CUSTOM_CARDS = ['prayer', 'habitica'];
 let extSchema = {};
-let customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
+const customCardModules = {}; // {id: {title, ownTab, icon, mount}} — plugins with a cards/<id>.js
 const DEFAULT_CARD_ICON =
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none">' +
   '<circle cx="12" cy="12" r="6" fill="var(--ink)"/></svg>';

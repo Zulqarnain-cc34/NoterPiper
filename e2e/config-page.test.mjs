@@ -743,7 +743,9 @@ test('the ramadan hint reflects whether Ramadan is active now, once the location
   await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
   await goToTab('ramadan');
   await page.waitForFunction(
-    () => document.querySelector('#panel-ramadan .ram-hint')?.textContent !== 'reminders — only during Ramadan',
+    () =>
+      document.querySelector('#panel-ramadan .ram-hint')?.textContent !==
+      'reminders — only during Ramadan',
     null,
     { timeout: 10_000 },
   );
