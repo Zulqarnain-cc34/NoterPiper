@@ -1267,29 +1267,22 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
   if (tab) activateTab(tab);
 }); // event delegation — catches clicks on a tab injectOwnTabCards() adds later too
 
-// Both the tab restore and the swipe setup below need the FULL tab list, including
-// any ownTab custom cards — so this whole section waits on customCardsReady and
-// injects them first; otherwise a dynamically-added tab would be invisible to both.
-(async () => {
-  await customCardsReady;
-  injectOwnTabCards();
-
-  // Restore whichever tab was active before a reload — otherwise every reload
-  // silently dumps you back on Prayers even if you were on Dates.
+// Restore whichever tab was active before a reload — otherwise every reload
+// silently dumps you back on Prayers even if you were on Dates.
+function restoreTab() {
   const saved = document.getElementById(localStorage.getItem(TAB_KEY));
   if (saved?.classList.contains('tab')) activateTab(saved);
+}
 
-  // Swipe left/right anywhere on the content to move to the next/previous tab —
-  // the same destinations as tapping the tab bar, just reachable by gesture too.
-  // The panel visually follows your finger in real time: once a drag is
-  // confirmed horizontal, the incoming panel is pulled in from off-screen at a
-  // 1:1 ratio with the touch, then either finishes the trip or snaps back on
-  // release, depending on how far it got. Ignored while the settings sheet is
-  // open, or for a gesture that's more vertical than horizontal (that's just
-  // normal page scrolling, left untouched — see the activation check below).
-  const tabs = [...document.querySelectorAll('.tab')];
-  const panelsEl = document.getElementById('panels');
-  const wrap = document.querySelector('.wrap');
+// Swipe left/right anywhere on the content to move to the next/previous tab —
+// the same destinations as tapping the tab bar, just reachable by gesture too.
+// The panel visually follows your finger in real time: once a drag is
+// confirmed horizontal, the incoming panel is pulled in from off-screen at a
+// 1:1 ratio with the touch, then either finishes the trip or snaps back on
+// release, depending on how far it got. Ignored while the settings sheet is
+// open, or for a gesture that's more vertical than horizontal (that's just
+// normal page scrolling, left untouched — see the activation check below).
+function setupSwipeGestures(tabs, panelsEl, wrap) {
   const SWIPE_MIN_PX = 60;
   const ACTIVATE_PX = 10; // ignore tiny jitter before committing to "this is a horizontal drag"
 
@@ -1420,6 +1413,20 @@ document.getElementById('tabbar').addEventListener('click', (e) => {
       if (tabs[next]) activateTab(tabs[next]);
     },
     { passive: true },
+  );
+}
+
+// Both restoreTab() and setupSwipeGestures() need the FULL tab list, including
+// any ownTab custom cards — so this whole section waits on customCardsReady and
+// injects them first; otherwise a dynamically-added tab would be invisible to both.
+(async () => {
+  await customCardsReady;
+  injectOwnTabCards();
+  restoreTab();
+  setupSwipeGestures(
+    [...document.querySelectorAll('.tab')],
+    document.getElementById('panels'),
+    document.querySelector('.wrap'),
   );
 })();
 
