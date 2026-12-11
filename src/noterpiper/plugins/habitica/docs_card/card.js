@@ -25,9 +25,10 @@ function slots(from, to) {
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 // "deen, Quran" → ["deen", "quran"] · empty/blank → null (no filtering). Mirrors
-// app.js's parseWhitelist — duplicated here because toConfig() no longer parses
-// this field; the card is the only place left that can, now that habitica flows
-// through the generic `ext` round-trip.
+// the engine's tag-whitelist normalization (_parse_whitelist in
+// src/noterpiper/plugins/habitica/__init__.py) — duplicated here because toConfig()
+// no longer parses this field; the card is the only place left that can, now that
+// habitica flows through the generic `ext` round-trip.
 function parseWhitelist(text) {
   const names = String(text || '')
     .split(',')
@@ -134,7 +135,12 @@ export function mount(container, ctx) {
 
   // ── Tag whitelist — parse to a lowercase-trimmed array (or null) before saving ──
   const whitelist = q('.h-whitelist');
-  whitelist.value = (ctx.getConfig('tag_whitelist', null) || []).join(', ');
+  // tag_whitelist is documented (and accepted by the engine) as either a list or a
+  // comma-separated string — a saved string must not reach .join(), which strings lack.
+  const savedWhitelist = ctx.getConfig('tag_whitelist', null);
+  whitelist.value = Array.isArray(savedWhitelist)
+    ? savedWhitelist.join(', ')
+    : savedWhitelist || '';
   whitelist.oninput = () => {
     ctx.setConfig('tag_whitelist', parseWhitelist(whitelist.value));
   };

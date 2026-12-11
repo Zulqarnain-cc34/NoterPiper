@@ -431,8 +431,9 @@ class HabiticaSource:
         "morning": {"enabled": False, "time": "06:00"},
         "weekly": {"enabled": False, "day": "Sunday", "time": "19:00"},
     }
-    # No config_schema: the config page hand-builds this card (docs/index.html), so the
-    # generator must not auto-emit competing controls. See PLUGIN-AUTHORING "config UI".
+    # No config_schema: the phone page renders this plugin via its custom card
+    # (docs_card/card.js), so the generator must not auto-emit competing controls.
+    # See PLUGIN-AUTHORING "config UI".
 
     def check(self, now: datetime, config: dict) -> list[Notification]:
         if not api.configured():

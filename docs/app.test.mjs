@@ -12,11 +12,9 @@ import {
   maxOffset,
   minutesUntil,
   nextPrayer,
-  parseWhitelist,
   prayerWindows,
   resolveState,
   toConfig,
-  validTime,
 } from './app.js';
 
 test('fromConfig/toConfig round-trip habitica entirely through the generic ext slice', () => {
@@ -125,13 +123,6 @@ test('no ext plugins → nothing extra written', () => {
   assert.equal(c.dates, undefined);
 });
 
-test('validTime accepts HH:MM, rejects junk and out-of-range', () => {
-  assert.equal(validTime('21:30'), true);
-  assert.equal(validTime('9pm'), false);
-  assert.equal(validTime('99:99'), false);
-  assert.equal(validTime(''), false);
-});
-
 test('resolveState maps the four UI states', () => {
   assert.equal(resolveState('', false, null), 'empty');
   assert.equal(resolveState('Mak', true, null), 'typing'); // check pending
@@ -183,12 +174,19 @@ test('maxOffset leaves a margin, rounds to 5, caps when unknown', () => {
   assert.equal(maxOffset(0), 120); // not resolved yet
 });
 
-test('parseWhitelist normalizes a comma string; blank means no filter', () => {
-  assert.deepEqual(parseWhitelist('prayer, Quran'), ['prayer', 'quran']);
-  assert.deepEqual(parseWhitelist('  deen  '), ['deen']);
-  assert.equal(parseWhitelist(''), null);
-  assert.equal(parseWhitelist('  ,  '), null);
-  assert.equal(parseWhitelist(undefined), null);
+test('toConfig preserves unknown top-level keys and migrates legacy top-level reminders under prayer', () => {
+  const legacy = {
+    city: 'X',
+    country: 'Y',
+    method: '1',
+    timezone: 'Z',
+    reminders: { Isha: { after_start: 60 } },
+    _future: 'keep',
+  };
+  const back = toConfig(fromConfig(legacy), legacy);
+  assert.equal(back._future, 'keep');
+  assert.deepEqual(back.prayer.reminders, { Isha: { after_start: 60 } });
+  assert.equal(back.reminders, undefined);
 });
 
 test('madhab defaults to hanafi and round-trips through fromConfig/toConfig', () => {

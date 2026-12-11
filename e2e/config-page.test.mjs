@@ -95,6 +95,24 @@ test('with no habitica key in config, every control paints its documented defaul
   assert.equal(await cardValue(card, '.h-weekly-time'), '19:00');
 });
 
+test('tag_whitelist saved as a comma string (not a list) still paints and renders the card', async () => {
+  // The Python plugin accepts tag_whitelist as either a list or a comma-separated
+  // string (see src/noterpiper/plugins/habitica/__init__.py's _parse_whitelist). A
+  // naive `.join(', ')` on a string crashes mount() — and mountCustomCard's catch
+  // then wipes the panel, leaving the whole habitica tab blank. Pin that it renders.
+  const config = fixtureConfig();
+  config.habitica.tag_whitelist = 'deen, quran';
+  await stubBackend(page, { config });
+  await openPage(page, server.origin);
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
+
+  assert.equal(await cardValue(card, '.h-whitelist'), 'deen, quran');
+  // The rest of the card still mounted — proof the crash didn't blank the panel.
+  assert.equal(await cardValue(card, '.h-time'), '22:30');
+});
+
 test('each prayer row shows its real clock time once Aladhan resolves', async () => {
   await stubBackend(page); // its Aladhan stub returns Fajr 05:00 … Isha 19:00
   await openPage(page, server.origin);

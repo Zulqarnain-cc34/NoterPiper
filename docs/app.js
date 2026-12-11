@@ -48,15 +48,6 @@ export function nextPrayer(timings, now) {
   return best;
 }
 
-// "HH:MM" in a real 24-hour range.
-export function validTime(t) {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t).trim());
-  if (!m) return false;
-  const h = +m[1],
-    mi = +m[2];
-  return h >= 0 && h < 24 && mi >= 0 && mi < 60;
-}
-
 // Pure mapping for the location "resolve line": empty / typing(pending) / valid / unknown.
 export function resolveState(city, pending, resolved) {
   if (!String(city).trim()) return 'empty';
@@ -162,16 +153,6 @@ export function isStale(hiddenMs, limitMs = 5 * 60 * 1000) {
 export function decodeContent(b64) {
   const bin = atob(String(b64).replace(/\s/g, ''));
   return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
-}
-
-// "prayer, Quran" → ["prayer", "quran"] · empty/blank → null (no filtering).
-// Mirrors the engine's whitelist normalization (lowercase, trimmed).
-export function parseWhitelist(text) {
-  const names = String(text || '')
-    .split(',')
-    .map((p) => p.trim().toLowerCase())
-    .filter(Boolean);
-  return names.length ? names : null;
 }
 
 // config.json object → flat form state the controls bind to.
