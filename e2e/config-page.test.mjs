@@ -31,36 +31,68 @@ beforeEach(async () => {
   page = await context.newPage();
 });
 
-const toggleOn = (id) =>
-  page.evaluate((i) => !document.getElementById(i).classList.contains('off'), id);
-const rowVisible = (id) =>
-  page.evaluate((i) => document.getElementById(i).style.display !== 'none', id);
 const value = (id) => page.evaluate((i) => document.getElementById(i).value, id);
 const text = (id) => page.evaluate((i) => document.getElementById(i).textContent, id);
 // Only the active tab's .panel is visible — Playwright's click/fill/selectOption
-// require a real, visible target, so any test touching Nudge/Ramadan/Dates content
+// require a real, visible target, so any test touching Habitica/Ramadan/Dates content
 // must switch there first. (Reads via the evaluate-based helpers above don't care —
 // they work on hidden elements too, so most assertion-only tests need no change.)
 const goToTab = (name) => page.click(`#tab-${name}`);
 
+// habitica is a custom ownTab card (no static ids) — these read/toggle its controls
+// by class, scoped to the card's own locator, same idea as the global id-based
+// helpers above but for dynamically-mounted markup.
+const cardToggleOn = (card, sel) =>
+  card.locator(sel).evaluate((el) => !el.classList.contains('off'));
+const cardRowVisible = (card, sel) =>
+  card.locator(sel).evaluate((el) => el.style.display !== 'none');
+const cardValue = (card, sel) => card.locator(sel).inputValue();
+const cardText = (card, sel) => card.locator(sel).textContent();
+
 test('loading paints every habitica control from config.json', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  assert.equal(await value('nudgeTime'), '22:30');
-  assert.equal(await text('streakVal'), '21');
-  assert.equal(await toggleOn('nudgeEnabled'), true);
-  assert.equal(await toggleOn('nudgeDailies'), true);
-  assert.equal(await toggleOn('nudgeHabits'), false); // fixture switches habits off
-  assert.equal(await toggleOn('nudgeTodos'), true);
-  assert.equal(await value('nudgeWhitelist'), 'deen');
-  assert.equal(await toggleOn('morningEnabled'), true);
-  assert.equal(await rowVisible('morningTimeRow'), true); // morning on → picker shown
-  assert.equal(await value('morningTime'), '06:00');
-  assert.equal(await toggleOn('weeklyEnabled'), false);
-  assert.equal(await rowVisible('weeklyDayRow'), false); // weekly off → pickers hidden
-  assert.equal(await rowVisible('weeklyTimeRow'), false);
+  assert.equal(await cardValue(card, '.h-time'), '22:30');
+  assert.equal(await cardText(card, '.h-streak .n'), '21');
+  assert.equal(await cardToggleOn(card, '.h-enabled'), true);
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_dailies"]'), true);
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_habits"]'), false); // fixture switches habits off
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_todos"]'), true);
+  assert.equal(await cardValue(card, '.h-whitelist'), 'deen');
+  assert.equal(await cardToggleOn(card, '.h-morning-enabled'), true);
+  assert.equal(await cardRowVisible(card, '.h-morning-row'), true); // morning on → picker shown
+  assert.equal(await cardValue(card, '.h-morning-time'), '06:00');
+  assert.equal(await cardToggleOn(card, '.h-weekly-enabled'), false);
+  assert.equal(await cardRowVisible(card, '.h-weekly-day-row'), false); // weekly off → pickers hidden
+  assert.equal(await cardRowVisible(card, '.h-weekly-time-row'), false);
   assert.equal(await value('madhab'), 'standard'); // fixture's non-default value painted
+});
+
+test('with no habitica key in config, every control paints its documented default', async () => {
+  const config = fixtureConfig();
+  delete config.habitica;
+  await stubBackend(page, { config });
+  await openPage(page, server.origin);
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
+
+  assert.equal(await cardValue(card, '.h-time'), '21:30');
+  assert.equal(await cardToggleOn(card, '.h-enabled'), true);
+  assert.equal(await cardText(card, '.h-streak .n'), '7');
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_dailies"]'), true);
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_habits"]'), true);
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_todos"]'), true);
+  assert.equal(await cardValue(card, '.h-whitelist'), '');
+  assert.equal(await cardToggleOn(card, '.h-morning-enabled'), false);
+  assert.equal(await cardValue(card, '.h-morning-time'), '06:00');
+  assert.equal(await cardToggleOn(card, '.h-weekly-enabled'), false);
+  assert.equal(await cardValue(card, '.h-weekly-day'), 'Sunday');
+  assert.equal(await cardValue(card, '.h-weekly-time'), '19:00');
 });
 
 test('each prayer row shows its real clock time once Aladhan resolves', async () => {
@@ -140,9 +172,9 @@ test('the consistency card paints real numbers once HABITICA_ATTENDANCE_SUMMARY 
 test('the tab bar shows exactly one panel at a time, Prayers by default', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
-  // ramadan is an ownTab custom card, injected asynchronously — wait for it so the
-  // panel list below is deterministic rather than racing the injection.
-  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
+  // habitica and ramadan are ownTab custom cards, injected asynchronously — wait for
+  // them so the panel list below is deterministic rather than racing the injection.
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
 
   const panelState = () =>
     page.evaluate(() =>
@@ -152,13 +184,13 @@ test('the tab bar shows exactly one panel at a time, Prayers by default', async 
 
   assert.deepEqual(await panelState(), [
     ['panel-prayers', true],
-    ['panel-nudge', false],
+    ['panel-habitica', false],
     ['panel-ramadan', false],
     ['panel-dates', false],
   ]);
   assert.equal(await activeTabId(), 'tab-prayers');
 
-  for (const name of ['nudge', 'ramadan', 'dates', 'prayers']) {
+  for (const name of ['habitica', 'ramadan', 'dates', 'prayers']) {
     await goToTab(name);
     const state = await panelState();
     assert.equal(state.filter(([, active]) => active).length, 1, 'exactly one panel active');
@@ -184,18 +216,18 @@ const swipe = (dx) =>
 test('swiping left/right on the content moves to the next/previous tab', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
-  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
   const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
 
   assert.equal(await activeTabId(), 'tab-prayers');
   await swipe(-100); // swipe left → next tab
-  assert.equal(await activeTabId(), 'tab-nudge');
+  assert.equal(await activeTabId(), 'tab-habitica');
   await swipe(-100);
   assert.equal(await activeTabId(), 'tab-ramadan');
   await swipe(100); // swipe right → previous tab
-  assert.equal(await activeTabId(), 'tab-nudge');
+  assert.equal(await activeTabId(), 'tab-habitica');
   await swipe(-30); // under the 60px threshold — must not move
-  assert.equal(await activeTabId(), 'tab-nudge');
+  assert.equal(await activeTabId(), 'tab-habitica');
 });
 
 // A real drag: touchstart, one or more touchmove events with real motion, then
@@ -219,12 +251,15 @@ const dragTouch = (steps) =>
 test('dragging past the threshold slides the next panel fully into place', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
+  // habitica is an ownTab custom card, injected asynchronously — wait for it so the
+  // drag below has a real panel-habitica to land on.
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
   const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
   const dragClasses = () =>
     page.evaluate(() => [
       document.getElementById('panels').classList.contains('dragging'),
       document.getElementById('panel-prayers').className,
-      document.getElementById('panel-nudge').className,
+      document.getElementById('panel-habitica').className,
     ]);
 
   await page.evaluate(() => {
@@ -278,7 +313,7 @@ test('dragging past the threshold slides the next panel fully into place', async
     { timeout: 2_000 },
   );
 
-  assert.equal(await activeTabId(), 'tab-nudge', 'committed to the next tab');
+  assert.equal(await activeTabId(), 'tab-habitica', 'committed to the next tab');
   const [, fromAfter, toAfter] = await dragClasses();
   assert.doesNotMatch(fromAfter, /drag-(from|to)/, 'drag classes cleaned up');
   assert.doesNotMatch(toAfter, /drag-(from|to)/, 'drag classes cleaned up');
@@ -287,6 +322,9 @@ test('dragging past the threshold slides the next panel fully into place', async
 test('mid-drag, the container is sized to whichever panel is taller, so neither one clips', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
+  // habitica is an ownTab custom card, injected asynchronously — wait for it so
+  // panel-habitica exists before its height is measured below.
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
 
   // Ground truth: each panel's own natural height under the exact layout the
   // drag code measures it in (position:absolute;width:100%) — static flow
@@ -310,8 +348,12 @@ test('mid-drag, the container is sized to whichever panel is taller, so neither 
       return h;
     }, id);
   const prayersH = await heightOf('panel-prayers');
-  const nudgeH = await heightOf('panel-nudge');
-  assert.notEqual(prayersH, nudgeH, 'the fixture should give these two panels different heights');
+  const habiticaH = await heightOf('panel-habitica');
+  assert.notEqual(
+    prayersH,
+    habiticaH,
+    'the fixture should give these two panels different heights',
+  );
 
   await page.evaluate(() => {
     const wrap = document.querySelector('.wrap');
@@ -319,7 +361,7 @@ test('mid-drag, the container is sized to whichever panel is taller, so neither 
     start.touches = [{ clientX: 200, clientY: 300 }];
     wrap.dispatchEvent(start);
     const move = new Event('touchmove', { cancelable: true });
-    move.touches = [{ clientX: 150, clientY: 300 }]; // dx=-50: horizontal, confirms a drag toward Nudge
+    move.touches = [{ clientX: 150, clientY: 300 }]; // dx=-50: horizontal, confirms a drag toward Habitica
     wrap.dispatchEvent(move);
   });
 
@@ -328,7 +370,7 @@ test('mid-drag, the container is sized to whichever panel is taller, so neither 
   );
   assert.equal(
     containerH,
-    Math.max(prayersH, nudgeH),
+    Math.max(prayersH, habiticaH),
     'the frozen height covers the taller of the two panels involved in the drag',
   );
 });
@@ -387,9 +429,11 @@ test('changing the madhab saves it under prayer.madhab', async () => {
 test('a filter toggle saves once and does not revert', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  await page.click('#nudgeDailies'); // user switches dailies off
+  await card.locator('.chip[data-key="notify_dailies"]').click(); // user switches dailies off
   await page.waitForFunction(
     () => document.getElementById('status').textContent === 'saved ✓',
     null,
@@ -399,31 +443,39 @@ test('a filter toggle saves once and does not revert', async () => {
   assert.equal(puts.length, 1, 'exactly one save');
   assert.equal(puts[0].config.habitica.notify_dailies, false, 'the change was persisted');
   assert.equal(puts[0].config.habitica.notify_habits, false, 'untouched settings preserved');
-  assert.equal(await toggleOn('nudgeDailies'), false, 'the toggle did not revert');
+  assert.equal(
+    await cardToggleOn(card, '.chip[data-key="notify_dailies"]'),
+    false,
+    'the toggle did not revert',
+  );
 });
 
 test('morning and weekly pickers appear only while their nudge is on', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  await page.click('#morningEnabled'); // on → off
-  assert.equal(await rowVisible('morningTimeRow'), false);
-  await page.click('#weeklyEnabled'); // off → on
-  assert.equal(await rowVisible('weeklyDayRow'), true);
-  assert.equal(await rowVisible('weeklyTimeRow'), true);
-  assert.equal(await value('weeklyDay'), 'Sunday');
-  assert.equal(await value('weeklyTime'), '19:00');
+  await card.locator('.h-morning-enabled').click(); // on → off
+  assert.equal(await cardRowVisible(card, '.h-morning-row'), false);
+  await card.locator('.h-weekly-enabled').click(); // off → on
+  assert.equal(await cardRowVisible(card, '.h-weekly-day-row'), true);
+  assert.equal(await cardRowVisible(card, '.h-weekly-time-row'), true);
+  assert.equal(await cardValue(card, '.h-weekly-day'), 'Sunday');
+  assert.equal(await cardValue(card, '.h-weekly-time'), '19:00');
 });
 
 test('each send button dispatches its workflow with the right kind', async () => {
   const { dispatches } = await stubBackend(page);
   await openPage(page, server.origin);
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
 
-  await goToTab('nudge');
-  for (const id of ['sendEvening', 'sendMorning', 'sendWeekly']) {
-    await page.click(`#${id}`);
-    await page.waitForFunction((btn) => !document.getElementById(btn).disabled, id, {
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
+  for (const sel of ['.h-send-evening', '.h-send-morning', '.h-send-weekly']) {
+    await card.locator(sel).click();
+    await page.waitForFunction((s) => !document.querySelector(s).disabled, sel, {
       timeout: 5_000,
     });
   }
@@ -453,14 +505,16 @@ test('a concurrent writer causes a visible merge, not a silent clobber', async (
   config.habitica.morning.enabled = false; // user is about to enable it
   const { puts } = await stubBackend(page, { config, conflict: true });
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
   const sawToast = page.waitForFunction(
     () => document.getElementById('toast').textContent.includes('changed on another device'),
     null,
     { timeout: 10_000 },
   );
-  await page.click('#morningEnabled');
+  await card.locator('.h-morning-enabled').click();
   await sawToast;
   await page.waitForFunction(
     () => document.getElementById('status').textContent === 'saved ✓',
@@ -472,17 +526,19 @@ test('a concurrent writer causes a visible merge, not a silent clobber', async (
   assert.equal(puts[0].sha, 'sha1', 'first PUT used the sha the form was loaded from');
   assert.equal(puts[1].sha, 'sha2', 'retry rebased onto the fresh sha');
   assert.equal(puts[1].config.habitica.morning.enabled, true, 'the edit survived the merge');
-  assert.equal(await toggleOn('morningEnabled'), true, 'the toggle did not revert');
+  assert.equal(await cardToggleOn(card, '.h-morning-enabled'), true, 'the toggle did not revert');
 });
 
 test('whitelist text, evening time, and streak stepper all persist', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  await page.fill('#nudgeWhitelist', 'deen, quran');
-  await page.selectOption('#nudgeTime', '22:00');
-  await page.click('#streakStepper button[data-step="1"]'); // 21 → 22
+  await card.locator('.h-whitelist').fill('deen, quran');
+  await card.locator('.h-time').selectOption('22:00');
+  await card.locator('.h-streak button[data-step="1"]').click(); // 21 → 22
   await page.waitForFunction(
     () => document.getElementById('status').textContent === 'saved ✓',
     null,
@@ -498,9 +554,11 @@ test('whitelist text, evening time, and streak stepper all persist', async () =>
 test('morning time picker persists into the morning section', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  await page.selectOption('#morningTime', '05:30');
+  await card.locator('.h-morning-time').selectOption('05:30');
   await page.waitForFunction(
     () => document.getElementById('status').textContent === 'saved ✓',
     null,
@@ -578,11 +636,17 @@ const hideFor = (minutes) =>
 test('a long-hidden tab drops its pending edit and reloads instead of clobbering', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
-  assert.equal(await toggleOn('nudgeHabits'), false, 'fixture baseline: habits off');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
+  assert.equal(
+    await cardToggleOn(card, '.chip[data-key="notify_habits"]'),
+    false,
+    'fixture baseline: habits off',
+  );
 
-  await page.click('#nudgeHabits'); // user edits → autosave scheduled (1200ms debounce)
-  assert.equal(await toggleOn('nudgeHabits'), true);
+  await card.locator('.chip[data-key="notify_habits"]').click(); // user edits → autosave scheduled (1200ms debounce)
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_habits"]'), true);
 
   await hideFor(6); // longer than the 5-min staleness limit → guard reloads
 
@@ -592,15 +656,21 @@ test('a long-hidden tab drops its pending edit and reloads instead of clobbering
     { timeout: 10_000 },
   );
   assert.equal(puts.length, 0, 'the stale pending edit was never saved');
-  assert.equal(await toggleOn('nudgeHabits'), false, 'edit dropped; server state repainted');
+  assert.equal(
+    await cardToggleOn(card, '.chip[data-key="notify_habits"]'),
+    false,
+    'edit dropped; server state repainted',
+  );
 });
 
 test('a briefly hidden tab keeps its pending edit and saves normally', async () => {
   const { puts } = await stubBackend(page);
   await openPage(page, server.origin);
-  await goToTab('nudge');
+  await page.waitForSelector('#tab-habitica', { timeout: 10_000 });
+  await goToTab('habitica');
+  const card = page.locator('#panel-habitica .card');
 
-  await page.click('#nudgeHabits'); // edit → autosave scheduled
+  await card.locator('.chip[data-key="notify_habits"]').click(); // edit → autosave scheduled
   await hideFor(2); // under the limit → guard must NOT interfere
 
   await page.waitForFunction(
@@ -610,7 +680,7 @@ test('a briefly hidden tab keeps its pending edit and saves normally', async () 
   );
   assert.equal(puts.length, 1, 'the edit survived a brief hide and saved');
   assert.equal(puts[0].config.habitica.notify_habits, true);
-  assert.equal(await toggleOn('nudgeHabits'), true);
+  assert.equal(await cardToggleOn(card, '.chip[data-key="notify_habits"]'), true);
 });
 
 test('a custom-domain fork overrides the target repo via the meta tag', async () => {

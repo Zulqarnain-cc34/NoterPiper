@@ -198,12 +198,13 @@ Then regenerate, same idea as the schema:
 python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js
 ```
 
-A CI drift-guard fails if you forget this step too. Worked example:
-[`plugins/ramadan`](src/noterpiper/plugins/ramadan/) — a real, pre-existing hand-built
-card migrated onto `ownTab` with no UX change, covered by both a Python unit test
-([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
+A CI drift-guard fails if you forget this step too. Worked examples:
+[`plugins/ramadan`](src/noterpiper/plugins/ramadan/) and
+[`plugins/habitica`](src/noterpiper/plugins/habitica/) — real, pre-existing hand-built
+cards migrated onto `ownTab` with no UX change, each covered by both a Python unit
+test ([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
 ([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)) — the template to follow for
-`prayer` and `habitica` next.
+`prayer` next.
 
 Talking to an external API? Keep it **read-only**, keep credentials in **secrets / `.env`**
 (never printed or logged), and **respect the service's rate limits** (cache, back off on
