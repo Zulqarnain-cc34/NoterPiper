@@ -2,16 +2,19 @@
 
 NoterPiper is a serverless **notification engine**: a small core plus pluggable
 sources, delivered to your phone with no server, no cost, and no dependencies. It
-ships with two plugins — **prayer reminders** and an optional **Habitica nightly
-nudge** — and new ones drop in without touching the core.
+ships with four plugins today — **prayer reminders**, an optional **Habitica nightly
+nudge**, **Ramadan** extras, and generic **date reminders** — and new ones drop in
+without touching the core: a plugin is **auto-discovered**, never registered by hand
+(see [PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md), the single source of truth for how to
+write one).
 
 ## The shape: three decoupled layers
 
 | Layer | Responsibility | Today |
 |---|---|---|
-| **Sources** (plugins) | decide *what* to notify, and *when* | `prayer`, `habitica` |
+| **Sources** (plugins) | decide *what* to notify, and *when* | `prayer`, `habitica`, `ramadan`, `dates` |
 | **Engine** | asks each source what's due, de-dupes, routes | `engine/engine.py` |
-| **Channels** | decide *how* to deliver | ntfy |
+| **Channels** | decide *how* to deliver | `ntfy`, `webhook` |
 
 The engine depends only on the `Source` and `Channel` *interfaces*, never on a
 concrete plugin — which is what lets new sources plug in untouched (Dependency
@@ -33,6 +36,7 @@ flowchart TB
         eng["Engine<br/>ask each source · dedupe · route"]
         prayer["PrayerSource"]
         habitica["HabiticaSource"]
+        others["…every other auto-discovered Source<br/>(ramadan, dates, yours)"]
         ntfyc["NtfyChannel"]
     end
 
@@ -45,10 +49,14 @@ flowchart TB
     no ==>|force habitica| eng
     eng --> prayer --> aladhan
     eng --> habitica --> habiticaapi
+    eng --> others
     eng --> ntfyc --> ntfy
     ntfy ==>|rings when due| phone
     ka -. keeps the repo active .-> gh
 ```
+
+(Simplified — every discovered plugin runs the same way; `prayer`/`habitica` are drawn
+only because they talk to an external API worth naming.)
 
 **The run** — every ~2 minutes, cron-job.org dispatches `prayers.yml`, which runs
 `run_engine.py`:
@@ -71,7 +79,9 @@ with `FORCE_SOURCE=habitica`, firing just the nudge immediately.
   compute, a free external timer is the clock, ntfy is delivery, Habitica/Aladhan are
   the data.
 - **Extensible by design.** A new reminder type is one class satisfying the `Source`
-  contract, registered in `run_engine.py` — the engine never changes (Open/Closed).
+  contract, dropped into `src/noterpiper/plugins/` (or `pip install`ed with a
+  `noterpiper.plugins` entry point) — **auto-discovered**, never registered by hand.
+  The engine never changes (Open/Closed).
 - **Live & self-correcting.** Settings are re-read every run, so a change applies in
   minutes. A configurable due-window plus ntfy-cache de-dup means a late or skipped
   tick is caught by the next run, never double-sending.
@@ -93,23 +103,41 @@ with `FORCE_SOURCE=habitica`, firing just the nudge immediately.
 | `src/noterpiper/engine/plugin.py` | `Source` — the plugin contract (`id` + `check`) |
 | `src/noterpiper/engine/channel.py` | `Channel` — the delivery contract (`send` + `already_sent`) |
 | `src/noterpiper/engine/engine.py` | `Engine` — the orchestrator loop |
-| `src/noterpiper/channels/ntfy.py` | `NtfyChannel` — delivery + once-per-day dedup |
+| `src/noterpiper/engine/registry.py` | Plugin **auto-discovery** — in-repo (`pkgutil`) + pip-installed (entry points) |
+| `src/noterpiper/engine/config.py` | Generic per-plugin config merge (`defaults ← location ← user overrides`) |
+| `src/noterpiper/channels/ntfy.py` · `webhook.py` | `NtfyChannel` / `WebhookChannel` — delivery + dedup |
 | `src/noterpiper/plugins/prayer/` | `PrayerSource` (+ its README) |
 | `src/noterpiper/plugins/habitica/` | `HabiticaSource` (+ its README) |
+| `src/noterpiper/plugins/ramadan/` | `RamadanSource` (+ its README) |
+| `src/noterpiper/plugins/dates/` | `DatesSource` — reference plugin using the generic config-schema UI |
 | `src/noterpiper/net.py` | Resilient HTTP (retries, backoff) — the only network layer |
 | `src/noterpiper/api.py` | Read-only Habitica client (optional) |
 | `src/noterpiper/config.py` · `settings.py` | Env/`.env` access · `config.json` → typed `Settings` |
 | `config.json` | Owner-editable settings (flat), mapped into plugin slices at run time |
+| `scripts/gen_plugin_schema.py` | Collects every plugin's `config_schema` into `docs/plugins.schema.json` |
 | `docs/` | Phone config page (GitHub Pages) — edits `config.json` via the GitHub API |
-| `.github/workflows/*` | `prayers` (engine trigger) · `notify` (nudge button) · `keepalive` · `ci` |
+| `.github/workflows/*` | `prayers` (engine trigger) · `notify` (nudge button) · `schema` (regen on plugin change) · `keepalive` · `ci` |
 
 ## Writing a plugin
 
-A plugin is one class with an `id` and `check(now, config) → list[Notification]`. Add
-it to `SOURCES` in `run_engine.py` and give it a config slice. Nothing else changes —
-see **[PLUGINS.md](PLUGINS.md)** and the two plugin READMEs
-([prayer](src/noterpiper/plugins/prayer/README.md),
-[habitica](src/noterpiper/plugins/habitica/README.md)) for worked examples.
+A plugin is one class with an `id` and `check(now, config) → list[Notification]`,
+dropped into `src/noterpiper/plugins/` or shipped as a pip package with a
+`noterpiper.plugins` entry point. **Nothing is registered by hand** — the engine
+discovers it (`engine/registry.py`), gives it a config slice (`engine/config.py`), and
+— if it declares `config_schema` — the phone page renders its controls automatically,
+with no app code to write.
+
+**[PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md) is the single, authoritative how-to** —
+don't duplicate it here; it's kept in sync with `registry.py` and
+`gen_plugin_schema.py` directly. See also **[PLUGINS.md](PLUGINS.md)** for what ships
+today, and the plugin READMEs for worked examples.
+
+> **Known gap (being fixed):** `prayer`, `habitica`, and `ramadan` predate the
+> `config_schema` mechanism and still hand-build their phone-page card directly in
+> `docs/page.js`, bypassing the generic system a new plugin gets for free. Only
+> `dates` and the `examples/plugin_template` use the documented path today. A
+> documented extension point for a plugin-supplied **custom** card (for when the
+> generic schema genuinely isn't enough) is tracked as follow-up work, not yet shipped.
 
 ## Editing from your phone
 

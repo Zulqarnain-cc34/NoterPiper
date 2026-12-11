@@ -7,13 +7,15 @@ NoterPiper is a small **engine** with two kinds of plug-in parts:
 
 The engine asks every source "anything due now?", then fans each notification out to
 every channel. It depends only on the `Source` and `Channel` *interfaces* — so you add
-a new reminder type or a new delivery method **without touching the engine**.
+a new reminder type or a new delivery method **without touching the engine**. Sources
+are **auto-discovered** (dropped into `src/noterpiper/plugins/`, or `pip install`ed
+with a `noterpiper.plugins` entry point) — there is no list to edit.
 
 ```
    SOURCES (plugins)          THE ENGINE                 CHANNELS           Your phone /
    decide WHAT to send   →    ask each source       →    deliver it    →    Discord / email …
-   • prayer                   "anything due now?",        • ntfy
-   • habitica                 dedupe, fan out             • webhook
+   auto-discovered             "anything due now?",        • ntfy
+   (yours too)                 dedupe, fan out             • webhook
 ```
 
 ---
@@ -24,6 +26,8 @@ a new reminder type or a new delivery method **without touching the engine**.
 |---|---|---|---|
 | Source | **prayer** | Rings for each of the five daily prayers | [readme](src/noterpiper/plugins/prayer/README.md) |
 | Source | **habitica** | Optional evening nudge + morning brief & weekly digest | [readme](src/noterpiper/plugins/habitica/README.md) |
+| Source | **ramadan** | Suhoor/iftar extras during Ramadan | [readme](src/noterpiper/plugins/ramadan/README.md) |
+| Source | **dates** | Generic reminders for any date you list (birthdays, etc.) — reference plugin for the config-schema UI | [readme](src/noterpiper/plugins/dates/README.md) |
 | Channel | **ntfy** | Push to an ntfy topic (dedups via its cache) | [readme](src/noterpiper/channels/README.md) |
 | Channel | **webhook** | POST to any URL — Discord, Slack, Home Assistant, … | [readme](src/noterpiper/channels/README.md) |
 
@@ -52,25 +56,14 @@ class Channel(Protocol):     # a delivery method
 
 ## Write a source (a new reminder type)
 
-Say you want **gym** reminders. One file:
+**See [PLUGIN-AUTHORING.md](PLUGIN-AUTHORING.md)** — the full, authoritative guide
+(contract, config, the optional config-schema UI, packaging, compatibility promise).
+It's kept here in one place deliberately, so this page and that one can't drift apart
+the way this page and `ARCHITECTURE.md` once did.
 
-```python
-# src/noterpiper/plugins/gym/__init__.py
-from ...engine import Notification
-
-class GymSource:
-    id = "gym"                                   # also its config-slice key
-    def check(self, now, config):
-        if is_gym_time(now, config):
-            return [Notification("Gym", "Leg day 💪", priority="high")]
-        return []
-```
-
-Register it in `scripts/run_engine.py` (`SOURCES = [PrayerSource(), HabiticaSource(), GymSource()]`)
-and give it a slice in `build_config`. The engine never changes.
-
-**Dedup:** set `dedup_key` to a stable string (e.g. the title) and ntfy will deliver it
-at most once per day. Leave it `None` to send every time it's due.
+The shape, in brief: one class with `id` + `check(now, config)`, dropped into
+`src/noterpiper/plugins/<your_id>/`. No registration step — `engine/registry.py`
+auto-discovers it the moment the folder exists.
 
 ---
 
