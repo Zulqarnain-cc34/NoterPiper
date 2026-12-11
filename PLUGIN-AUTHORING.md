@@ -184,7 +184,7 @@ sequenceDiagram
     participant Swipe as Swipe/tab-restore setup
 
     Page->>Manifest: fetch the list of plugin ids with a card
-    Manifest-->>Page: ["gym", "ramadan", ...]
+    Manifest-->>Page: ["ramadan", ...]
     Page->>Card: import() each one
     Card-->>Page: title, ownTab, icon, mount()
     Page->>DOM: inject a <button class="tab"> + <div class="panel"><br/>for every ownTab:true card
@@ -198,15 +198,12 @@ Then regenerate, same idea as the schema:
 python scripts/gen_custom_cards.py      # writes docs/custom_cards.json + docs/cards/<id>.js
 ```
 
-A CI drift-guard fails if you forget this step too. Worked examples:
-[`plugins/gym`](src/noterpiper/plugins/gym/) — a small plugin built specifically to prove
-the mechanism end to end (generator → manifest → dynamic `import()` → mount →
-save/reload round-trip), covered by both a Python unit test
-([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
-([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)); and
+A CI drift-guard fails if you forget this step too. Worked example:
 [`plugins/ramadan`](src/noterpiper/plugins/ramadan/) — a real, pre-existing hand-built
-card migrated onto `ownTab` with no UX change, the template to follow for `prayer` and
-`habitica` next.
+card migrated onto `ownTab` with no UX change, covered by both a Python unit test
+([`tests/test_custom_cards.py`](tests/test_custom_cards.py)) and a browser test
+([`e2e/config-page.test.mjs`](e2e/config-page.test.mjs)) — the template to follow for
+`prayer` and `habitica` next.
 
 Talking to an external API? Keep it **read-only**, keep credentials in **secrets / `.env`**
 (never printed or logged), and **respect the service's rate limits** (cache, back off on

@@ -140,9 +140,9 @@ test('the consistency card paints real numbers once HABITICA_ATTENDANCE_SUMMARY 
 test('the tab bar shows exactly one panel at a time, Prayers by default', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
-  // gym is an ownTab custom card, injected asynchronously — wait for it so the
+  // ramadan is an ownTab custom card, injected asynchronously — wait for it so the
   // panel list below is deterministic rather than racing the injection.
-  await page.waitForSelector('#tab-gym', { timeout: 10_000 });
+  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
 
   const panelState = () =>
     page.evaluate(() =>
@@ -153,13 +153,12 @@ test('the tab bar shows exactly one panel at a time, Prayers by default', async 
   assert.deepEqual(await panelState(), [
     ['panel-prayers', true],
     ['panel-nudge', false],
-    ['panel-gym', false],
     ['panel-ramadan', false],
     ['panel-dates', false],
   ]);
   assert.equal(await activeTabId(), 'tab-prayers');
 
-  for (const name of ['nudge', 'gym', 'ramadan', 'dates', 'prayers']) {
+  for (const name of ['nudge', 'ramadan', 'dates', 'prayers']) {
     await goToTab(name);
     const state = await panelState();
     assert.equal(state.filter(([, active]) => active).length, 1, 'exactly one panel active');
@@ -185,14 +184,14 @@ const swipe = (dx) =>
 test('swiping left/right on the content moves to the next/previous tab', async () => {
   await stubBackend(page);
   await openPage(page, server.origin);
-  await page.waitForSelector('#tab-gym', { timeout: 10_000 });
+  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
   const activeTabId = () => page.evaluate(() => document.querySelector('.tab.active')?.id);
 
   assert.equal(await activeTabId(), 'tab-prayers');
   await swipe(-100); // swipe left → next tab
   assert.equal(await activeTabId(), 'tab-nudge');
   await swipe(-100);
-  assert.equal(await activeTabId(), 'tab-gym');
+  assert.equal(await activeTabId(), 'tab-ramadan');
   await swipe(100); // swipe right → previous tab
   assert.equal(await activeTabId(), 'tab-nudge');
   await swipe(-30); // under the 60px threshold — must not move
@@ -648,56 +647,30 @@ test('a custom-domain fork overrides the target repo via the meta tag', async ()
   );
 });
 
-test('a plugin-supplied custom card (gym) mounts, renders, and its edits persist', async () => {
-  // Proves the custom-card extension point end to end: docs/custom_cards.json +
-  // docs/cards/gym.js are the real, committed files (serveDocs() serves the real
-  // docs/ dir) — no mocking of the loader mechanism itself. gym uses ownTab, so it
-  // gets a real injected tab/panel, not a card in the shared extras area.
-  const { puts } = await stubBackend(page);
-  await openPage(page, server.origin);
-  await page.waitForSelector('#tab-gym', { timeout: 10_000 });
-  await goToTab('gym');
-
-  const gymCard = page.locator('#panel-gym .card');
-  const gymToggle = gymCard.locator('.toggle');
-  const gymTime = gymCard.locator('input[type=time]');
-  await gymToggle.waitFor({ state: 'visible', timeout: 10_000 });
-  assert.equal(
-    await page.evaluate((el) => el.classList.contains('off'), await gymToggle.elementHandle()),
-    true,
-    'gym starts off (its default)',
-  );
-
-  await gymToggle.click();
-  await gymTime.fill('19:30');
-  await page.waitForFunction(
-    () => document.getElementById('status').textContent === 'saved ✓',
-    null,
-    { timeout: 10_000 },
-  );
-
-  assert.deepEqual(puts.at(-1).config.gym, { enabled: true, time: '19:30' });
-});
-
 test('a custom card repaints a previously-saved value instead of its fallback', async () => {
   // fromConfig() only rehydrates state.ext for schema-driven plugins unless told about
   // custom-card ids too — this pins that wiring (page.js passes customCardOrder).
   // Without it, a custom card's saved value would revert to its default on every load/repaint.
-  const config = { ...fixtureConfig(), gym: { enabled: true, time: '07:15' } };
+  const config = {
+    ...fixtureConfig(),
+    ramadan: { enabled: false, suhoor_lead: 60, iftar_lead: 10 },
+  };
   await stubBackend(page, { config });
   await openPage(page, server.origin);
-  await page.waitForSelector('#tab-gym', { timeout: 10_000 });
-  await goToTab('gym');
+  await page.waitForSelector('#tab-ramadan', { timeout: 10_000 });
+  await goToTab('ramadan');
 
-  const gymCard = page.locator('#panel-gym .card');
-  const gymToggle = gymCard.locator('.toggle');
-  await gymToggle.waitFor({ state: 'visible', timeout: 10_000 });
+  const card = page.locator('#panel-ramadan .card');
+  const toggle = card.locator('.toggle');
+  await toggle.waitFor({ state: 'visible', timeout: 10_000 });
   assert.equal(
-    await page.evaluate((el) => el.classList.contains('off'), await gymToggle.elementHandle()),
-    false,
-    'gym paints as on from the saved config',
+    await page.evaluate((el) => el.classList.contains('off'), await toggle.elementHandle()),
+    true,
+    'ramadan paints as off from the saved config',
   );
-  assert.equal(await gymCard.locator('input[type=time]').inputValue(), '07:15');
+  const [suhoorStepper, iftarStepper] = await card.locator('.stepper').all();
+  assert.equal(await suhoorStepper.locator('.n').textContent(), '60');
+  assert.equal(await iftarStepper.locator('.n').textContent(), '10');
 });
 
 test('ramadan (migrated onto a dedicated ownTab card) edits persist under config.ramadan', async () => {

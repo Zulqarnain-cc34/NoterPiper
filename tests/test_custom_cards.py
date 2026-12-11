@@ -16,7 +16,7 @@ from noterpiper.engine.registry import discover_all  # noqa: E402
 
 def test_manifest_includes_plugins_that_ship_a_docs_card():
     manifest = gen_custom_cards.build_manifest(discover_all(plugins))
-    assert "gym" in manifest
+    assert "ramadan" in manifest
 
 
 def test_a_plugin_without_a_docs_card_is_omitted():
